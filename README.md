@@ -1,4 +1,4 @@
-# Just Cook 🎃
+# Just Cook 
 
 **Just Cook** is a sleek, modern, and high-speed single-page web dashboard designed in the style of **Supercook** and **Food.com**. It helps users instantly find recipes they can cook at home based on the ingredients they have in their pantry, or by searching for specific dish names.
 
@@ -6,7 +6,7 @@ It is specifically customized for Bangladeshi and Muslim-friendly dietary prefer
 
 ---
 
-## 🌟 Key Features
+##  Key Features
 
 *   **Pantry-First Search Mode**: Type ingredients you have in your fridge. Matches are queried, updated, and rendered in real-time.
 *   **Pantry Essentials (Basics)**: Quick-select rounded button chips for common kitchen staples (Water, Salt, Sugar, Garlic, Onion, Ginger, Pepper) checked by default. Uncheck any item you run out of to instantly update results.
@@ -19,7 +19,7 @@ It is specifically customized for Bangladeshi and Muslim-friendly dietary prefer
 
 ---
 
-## 🛠️ Technology Stack
+##  Technology Stack
 
 *   **Core**: HTML5, Vanilla JavaScript (ES6)
 *   **Styling**: Pure CSS3 variables, animations, and responsive flex/grid systems
@@ -28,7 +28,7 @@ It is specifically customized for Bangladeshi and Muslim-friendly dietary prefer
 
 ---
 
-## 🚀 Running Locally
+##  Running Locally
 
 Just Cook runs completely in the browser without requiring complex backend servers or database installations.
 
@@ -46,7 +46,7 @@ To run it on a local web server (to support correct pathing and caching):
 
 ---
 
-## 📂 Project Structure
+##  Project Structure
 
 ```
 recipe-finder/
