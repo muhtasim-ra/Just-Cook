@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Just Cook — Find recipes with what you have. A super clean, super fast recipe search engine with ingredient matches, substitutions, and local Bangladeshi food options.">
+  <title>Just Cook — Find Recipes with What You Have</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎃</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css?v=15.0">
+</head>
+<body>
+
+  <div class="dashboard-container">
+    <!-- Sidebar: Ingredients & Filters -->
+    <aside class="sidebar">
+      <header id="brandHeader" class="logo-area" style="cursor: pointer;">
+        <span class="logo-icon">🎃</span>
+        <h1 class="logo-text">Just Cook</h1>
+      </header>
+
+      <!-- Step/Section 1: Ingredients Input -->
+      <div class="sidebar-section">
+        <h2 class="section-title">Your Ingredients</h2>
+        <div class="ingredient-input-wrapper">
+          <div class="input-container">
+            <input type="text" id="ingredientInput" 
+                   placeholder="Add ingredient (e.g., chicken, rice...)" 
+                   autocomplete="off" 
+                   aria-label="Add ingredients">
+            <div id="autocompleteDropdown" class="autocomplete-dropdown" role="listbox"></div>
+          </div>
+          <button id="addIngredientBtn" class="add-btn">+</button>
+        </div>
+
+        <div id="ingredientsList" class="ingredients-list" role="list">
+          <!-- Chips added dynamically -->
+        </div>
+        <p id="ingredientCount" class="ingredient-helper-text">Add at least 2 ingredients</p>
+      </div>
+
+      <!-- Section: Basics -->
+      <div class="sidebar-section">
+        <h2 class="section-title">Basics</h2>
+        <p class="ingredient-helper-text" style="margin-top:-6px; margin-bottom:8px; font-size: 0.85rem;">We assume you have these? Uncheck if you don't.</p>
+        <div id="basicsGrid" class="basics-grid">
+          <button type="button" class="basic-chip active" data-value="water">Water</button>
+          <button type="button" class="basic-chip active" data-value="salt">Salt</button>
+          <button type="button" class="basic-chip active" data-value="sugar">Sugar</button>
+          <button type="button" class="basic-chip active" data-value="garlic">Garlic</button>
+          <button type="button" class="basic-chip active" data-value="onion">Onion</button>
+          <button type="button" class="basic-chip active" data-value="ginger">Ginger</button>
+          <button type="button" class="basic-chip active" data-value="pepper">Pepper</button>
+        </div>
+      </div>
+
+      <!-- Section 2: Meal Type -->
+      <div class="sidebar-section">
+        <h2 class="section-title">Meal Type</h2>
+        <div class="toggle-group">
+          <button class="toggle-btn active" data-meal-type="all">Any</button>
+          <button class="toggle-btn" data-meal-type="full">Meal</button>
+          <button class="toggle-btn" data-meal-type="snack">Snack</button>
+        </div>
+      </div>
+
+      <!-- Section 3: Equipment -->
+      <div class="sidebar-section">
+        <h2 class="section-title">Cooking Equipment</h2>
+        <div id="equipGrid" class="basics-grid">
+          <button type="button" class="equip-chip active" data-value="gas_stove">Gas Stove</button>
+          <button type="button" class="equip-chip active" data-value="induction">Induction</button>
+          <button type="button" class="equip-chip active" data-value="oven">Electric Oven</button>
+          <button type="button" class="equip-chip active" data-value="microwave">Microwave</button>
+        </div>
+      </div>
+
+      <!-- Section 4: Cuisine -->
+      <div class="sidebar-section">
+        <h2 class="section-title">Cuisine</h2>
+        <div id="cuisineGrid" class="basics-grid">
+          <button type="button" class="cuisine-chip active" data-value="Any">Any Cuisine</button>
+          <button type="button" class="cuisine-chip" data-value="Bangladeshi">Bangladeshi</button>
+          <button type="button" class="cuisine-chip" data-value="Indian">Indian</button>
+          <button type="button" class="cuisine-chip" data-value="Italian">Italian</button>
+          <button type="button" class="cuisine-chip" data-value="Mexican">Mexican</button>
+          <button type="button" class="cuisine-chip" data-value="Chinese">Chinese</button>
+          <button type="button" class="cuisine-chip" data-value="Japanese">Japanese</button>
+          <button type="button" class="cuisine-chip" data-value="Thai">Thai</button>
+          <button type="button" class="cuisine-chip" data-value="American">American</button>
+          <button type="button" class="cuisine-chip" data-value="Mediterranean">Mediterranean</button>
+          <button type="button" class="cuisine-chip" data-value="Middle Eastern">Middle Eastern</button>
+        </div>
+      </div>
+
+      <button id="clearAllBtn" class="clear-all-btn">Reset All</button>
+    </aside>
+
+    <!-- Main Content Area: Dynamic Recipe Grid -->
+    <main class="main-content">
+      <header class="content-header">
+        <div class="header-left">
+          <h2 class="results-heading">Suggested Recipes</h2>
+          <p id="resultsCount" class="results-subheading">Enter your ingredients to see recipes</p>
+        </div>
+        <div class="header-right" style="display: flex; align-items: center; gap: 12px;">
+          <div class="header-search-wrapper hidden">
+            <input type="text" id="headerRecipeSearch" placeholder="Search recipe name..." autocomplete="off">
+            <button id="headerSearchClear" class="header-search-clear" title="Clear search">✕</button>
+          </div>
+          <label for="sortSelect" class="sort-label">Sort by:</label>
+          <select id="sortSelect" class="sort-select">
+            <option value="match">Match %</option>
+            <option value="name">Name</option>
+          </select>
+        </div>
+      </header>
+
+      <!-- Search Status / Prompt Screens -->
+      <div id="initialState" class="status-screen">
+        <div class="status-icon">🥘</div>
+        <h3>Start Adding Ingredients</h3>
+        <p>Type what you have in your fridge or kitchen cabinets to find matching recipes immediately.</p>
+        
+        <div class="or-divider-container">
+          <span class="or-line"></span>
+          <span class="or-text">or search a recipe</span>
+          <span class="or-line"></span>
+        </div>
+        
+        <div class="initial-search-wrapper">
+          <input type="text" id="initialRecipeSearch" placeholder="Type a dish name (e.g. Biryani, Pasta, Curry...)" autocomplete="off">
+          <button id="initialRecipeSearchBtn" class="search-btn">Search</button>
+        </div>
+      </div>
+
+      <div id="loadingContainer" class="status-screen hidden">
+        <div class="spinner"></div>
+        <h3>Searching recipes...</h3>
+        <p>Checking matching dishes and substitute options</p>
+      </div>
+
+      <div id="emptyState" class="status-screen hidden">
+        <div class="status-icon">😕</div>
+        <h3>No matches found</h3>
+        <p>Try adding common ingredients or changing your cuisine/equipment filters.</p>
+      </div>
+
+      <!-- Recipes Grid -->
+      <div id="resultsGrid" class="results-grid hidden">
+        <!-- Recipe Cards populated dynamically -->
+      </div>
+    </main>
+  </div>
+
+  <!-- Recipe Detail Modal -->
+  <div id="recipeModal" class="modal-overlay" role="dialog" aria-modal="true">
+    <div class="modal-content">
+      <button id="modalClose" class="modal-close" aria-label="Close modal">✕</button>
+      
+      <div class="modal-header">
+        <img id="modalImage" src="" alt="Recipe Image">
+        <div class="modal-title-overlay">
+          <h2 id="modalTitle"></h2>
+          <div class="modal-badges">
+            <span id="modalCuisine" class="modal-badge-cuisine"></span>
+            <span id="modalMatch" class="modal-badge-match"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-body">
+        <div class="modal-meta">
+          <div class="meta-item">⏱️ <span id="modalTime"></span></div>
+          <div class="meta-item">🍽️ <span id="modalCategory"></span></div>
+          <div class="meta-item">🌍 <span id="modalCuisineText"></span></div>
+        </div>
+
+        <div id="modalVideoContainer" class="modal-video-section">
+          <a id="modalVideoBtn" href="" target="_blank" rel="noopener" class="youtube-btn">
+            ▶ Watch Video Tutorial
+          </a>
+        </div>
+
+        <div class="modal-section">
+          <h3>📝 Ingredients List</h3>
+          <div id="modalIngredients" class="modal-ingredients-list"></div>
+        </div>
+
+        <div id="modalSubstitutesSection" class="modal-section">
+          <h3>🔄 Suggested Substitutes</h3>
+          <div id="modalSubstitutes" class="modal-substitutes-list"></div>
+        </div>
+
+        <div class="modal-section">
+          <h3>🔧 Cooking Equipment</h3>
+          <div id="modalEquipment" class="modal-equipment-tags"></div>
+        </div>
+
+        <div class="modal-section">
+          <h3>👨‍🍳 Instructions</h3>
+          <div id="modalInstructions" class="modal-instructions-steps"></div>
+        </div>
+
+        <div id="modalSourceSection" class="modal-source-section">
+          <a id="modalSource" href="" target="_blank" rel="noopener">📎 Original Recipe Website</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="recipes.js?v=15.0"></script>
+  <script src="app.js?v=15.0"></script>
+</body>
+</html>
