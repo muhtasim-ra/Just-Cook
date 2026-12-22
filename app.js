@@ -565,8 +565,8 @@
 
     // Hero image
     const modalImage = DOM.modalImage();
-    usePlaceholderOnError(modalImage, recipe.name);
-    modalImage.src = recipe.image || placeholderImage(recipe.name);
+    usePlaceholderOnError(modalImage, ''); // The title is already on top of the image
+    modalImage.src = recipe.image || placeholderImage('');
 
     // Meta title & badges
     DOM.modalTitle().textContent = recipe.name;
