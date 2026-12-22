@@ -573,18 +573,22 @@ const BangladeshiRecipes = [
   },
 ];
 
-// ── Cuisine Mapping (TheMealDB area -> filter chip) ─────────────────────────
-const AREA_TO_CUISINE = {
-  'American': 'American', 'British': 'British', 'Canadian': 'American',
-  'Chinese': 'Chinese', 'Croatian': 'Mediterranean', 'Dutch': 'Mediterranean',
-  'Egyptian': 'Middle Eastern', 'Filipino': 'Thai', 'French': 'French',
-  'Greek': 'Mediterranean', 'Indian': 'Indian', 'Irish': 'British',
-  'Italian': 'Italian', 'Jamaican': 'American', 'Japanese': 'Japanese',
-  'Kenyan': 'Middle Eastern', 'Malaysian': 'Thai', 'Mexican': 'Mexican',
-  'Moroccan': 'Middle Eastern', 'Polish': 'Mediterranean', 'Portuguese': 'Mediterranean',
-  'Russian': 'Mediterranean', 'Spanish': 'Mediterranean', 'Thai': 'Thai',
-  'Tunisian': 'Middle Eastern', 'Turkish': 'Middle Eastern', 'Vietnamese': 'Vietnamese',
-  'Korean': 'Korean',
+// ── Cuisine Mapping (TheMealDB country -> cuisine) ──────────────────────────
+// Keyed by country because the API's other field, strArea, is unreliable: it can
+// hold "Mexican", "India" or nothing at all. filter.php?a= accepts countries too.
+const COUNTRY_TO_CUISINE = {
+  'Bangladesh': 'Bangladeshi', 'India': 'Indian', 'Italy': 'Italian',
+  'Mexico': 'Mexican', 'China': 'Chinese', 'Japan': 'Japanese',
+  'France': 'French', 'Vietnam': 'Vietnamese',
+  'Thailand': 'Thai', 'Philippines': 'Thai', 'Malaysia': 'Thai',
+  'United States': 'American', 'Canada': 'American', 'Jamaica': 'American',
+  'United Kingdom': 'British', 'Ireland': 'British',
+  'Greece': 'Mediterranean', 'Spain': 'Mediterranean', 'Portugal': 'Mediterranean',
+  'Croatia': 'Mediterranean', 'Albania': 'Mediterranean', 'Netherlands': 'Mediterranean',
+  'Poland': 'Mediterranean', 'Russia': 'Mediterranean',
+  'Turkey': 'Middle Eastern', 'Egypt': 'Middle Eastern', 'Morocco': 'Middle Eastern',
+  'Tunisia': 'Middle Eastern', 'Algeria': 'Middle Eastern', 'Syria': 'Middle Eastern',
+  'Saudi Arabia': 'Middle Eastern', 'Kenya': 'Middle Eastern',
 };
 
 // ── TheMealDB API Integration ───────────────────────────────────────────────
@@ -809,7 +813,7 @@ const RecipeAPI = {
     const equipment = [];
     if (/\boven\b|\bpreheat|\bbak(e|ed|ing)\b|\broast(ed|ing)?\b/.test(instructions)) equipment.push('oven');
     if (/\bmicrowav/.test(instructions)) equipment.push('microwave');
-    if (/\bstove|\b(sauce|frying )?pans?\b|\bskillet|\bsaut[eé]|\bfr(y|ied|ying)\b|\bsimmer|\bboil|\bpot\b|\bwok\b/.test(instructions)) {
+    if (/\bstove|\b(sauce|frying )?pans?\b|\bskillet|\bsaut[eé]|\bfr(y|ied|ying)\b|\bsimmer|\bboil|\bpot\b|\bwok\b|\bcook (on|over)\b|\b(low|medium|high)[- ]heat\b/.test(instructions)) {
       equipment.push('gas_stove');
       equipment.push('induction');
     }
@@ -829,7 +833,7 @@ const RecipeAPI = {
     else if (wordCount < 350) cookTime = '~45 min';
     else cookTime = '~60+ min';
 
-    const cuisine = AREA_TO_CUISINE[raw.strArea] || raw.strArea || 'World';
+    const cuisine = COUNTRY_TO_CUISINE[raw.strCountry] || raw.strArea || raw.strCountry || 'World';
 
     return {
       id: raw.idMeal,
@@ -867,8 +871,6 @@ const RecipeAPI = {
   // ingredients come first; staples such as salt only break ties. Otherwise
   // seven staples would push out every recipe with the ingredient searched for.
   async findCandidateIds(typed, staples, cuisine) {
-    if (cuisine === 'Bangladeshi') return []; // Local recipes only
-
     const allowedIds = await this.getMealIdsForCuisine(cuisine);
     const counts = new Map(); // mealId -> { typed, staples }
     const searches = [
@@ -904,8 +906,8 @@ const RecipeAPI = {
   // Without this, the filter only saw the top 25 meals of all cuisines.
   async getMealIdsForCuisine(cuisine) {
     if (!cuisine || cuisine === 'Any') return null;
-    const areas = Object.keys(AREA_TO_CUISINE).filter(a => AREA_TO_CUISINE[a] === cuisine);
-    const lists = await Promise.all(areas.map(a => this.filterByArea(a)));
+    const countries = Object.keys(COUNTRY_TO_CUISINE).filter(c => COUNTRY_TO_CUISINE[c] === cuisine);
+    const lists = await Promise.all(countries.map(c => this.filterByArea(c)));
     const ids = new Set(lists.flat().map(m => m.idMeal));
     return ids.size > 0 ? ids : null; // Lookup failed: applyFilters still checks
   },
@@ -972,6 +974,7 @@ const INGREDIENT_ALIASES = [
   ['green pepper', 'bell pepper'], ['yellow pepper', 'bell pepper'],
   ['aubergine', 'eggplant'], ['courgette', 'zucchini'],
   ['coriander', 'cilantro'], ['prawn', 'shrimp'],
+  ['egg plant', 'eggplant'], ['soya', 'soy'],
   ['chilli', 'chili'], ['chile', 'chili'], ['chily', 'chili'],
 ];
 
@@ -980,22 +983,27 @@ const INGREDIENT_ALIASES = [
 const PRODUCT_WORDS = [
   'stock', 'broth', 'bouillon', 'sauce', 'vinegar', 'flour', 'oil', 'noodle',
   'wine', 'milk', 'cream', 'butter', 'paste', 'powder', 'flake', 'water', 'ale',
-  'beer', 'jam', 'soup', 'syrup',
+  'beer', 'jam', 'soup', 'syrup', 'wrapper', 'roll', 'paper', 'tortilla',
+  'pancake', 'vermicelli', 'krispy',
 ];
 
-// The same idea where the ordinary word comes last: owning pepper does not mean
-// owning bell pepper.
+// The same idea for whole phrases: owning milk does not mean owning coconut milk.
 const DISTINCT_PRODUCTS = [
-  'bell pepper', 'cayenne pepper', 'chili pepper', 'jalapeno pepper',
-  'banana pepper', 'poblano pepper', 'sichuan pepper', 'szechuan pepper',
-  'sweet potato', 'water chestnut', 'sugar snap', 'ginger biscuit',
-  'ginger cordial', 'milk chocolate', 'rose water', 'coconut water',
-  'coconut milk', 'almond milk', 'oat milk', 'soy milk', 'cashew milk',
-  'condensed milk', 'evaporated milk', 'sour cream', 'ice cream', 'coconut cream',
-  'cashew cream', 'cream cheese', 'cream of tartar', 'peanut butter',
-  'butter bean', 'green bean', 'cauliflower rice', 'flax egg', 'chia egg',
-  'mustard seed', 'cilantro seed', 'ground cilantro', 'rice cake',
+  'sweet potato', 'coconut milk', 'almond milk', 'oat milk', 'soy milk',
+  'cashew milk', 'condensed milk', 'evaporated milk', 'sour cream', 'ice cream',
+  'coconut cream', 'cashew cream', 'cream cheese', 'cream of tartar',
+  'peanut butter', 'butter bean', 'green bean', 'cauliflower rice', 'rice cake',
+  'flax egg', 'chia egg', 'mustard seed', 'cilantro seed', 'ground cilantro',
+  'sugar snap', 'ginger biscuit', 'ginger cordial', 'milk chocolate',
 ];
+
+// Basics whose name is part of many unrelated foods (bell pepper, rose water,
+// salt cod). They only match with these describing words.
+const PLAIN_BASICS = {
+  pepper: ['black', 'white', 'ground', 'cracked', 'fresh', 'freshly', 'kampot'],
+  water: ['cold', 'warm', 'hot', 'boiling', 'boiled', 'lukewarm', 'ice', 'tap'],
+  salt: ['sea', 'kosher', 'table', 'coarse', 'fine', 'rock', 'flaky', 'pink', 'himalayan'],
+};
 
 // Garlic or ginger paste is just the crushed fresh ingredient.
 const PASTE_IS_SAME = ['garlic', 'ginger'];
@@ -1032,6 +1040,8 @@ function ingredientMatch(userIngredient, recipeIngredient) {
 
   const [short, long] = u.words.length <= r.words.length ? [u, r] : [r, u];
   if (!short.words.every(w => long.words.includes(w))) return false;
+  const describing = short.words.length === 1 && PLAIN_BASICS[short.words[0]];
+  if (describing) return long.words.every(w => w === short.words[0] || describing.includes(w));
   if (PRODUCT_WORDS.some(w => long.words.includes(w) && !short.words.includes(w))) return false;
   return !DISTINCT_PRODUCTS.some(p => long.text.includes(` ${p} `) && !short.text.includes(` ${p} `));
 }
@@ -1072,7 +1082,7 @@ const PORK_TERMS = [
 const ALCOHOL_TERMS = [
   'wines?', 'beers?', 'rum', 'brandy', 'sherry', 'sake', 'mirin', 'champagne',
   'bourbon', 'whiske?y', 'vodka', 'gin', 'tequila', 'cognac', 'marsala',
-  'vermouth', 'stout', 'alcohol', 'liqueur',
+  'vermouth', 'cointreau', 'grand marnier', 'stout', 'alcohol', 'liqueur',
 ];
 
 // \b keeps "drumsticks" (rum) and "graham crackers" (ham) from being flagged

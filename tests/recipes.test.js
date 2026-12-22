@@ -27,14 +27,14 @@ function stubAPI(meals) {
     let found = [];
     if (url.includes('lookup.php')) found = meals.filter(m => m.idMeal === params.get('i'));
     else if (params.has('s')) found = meals.filter(m => m.strMeal.toLowerCase().includes(params.get('s')));
-    else if (params.has('a')) found = meals.filter(m => m.strArea === params.get('a'));
+    else if (params.has('a')) found = meals.filter(m => m.strCountry === params.get('a'));
     else if (params.has('i')) found = meals.filter(m => uses(m, params.get('i').replace(/_/g, ' ')));
     return { meals: found.length ? found : null };
   };
   return calls;
 }
-const rawMeal = (idMeal, strArea, ings, strInstructions = 'Boil in a pot.') => ({
-  idMeal, strMeal: `Meal ${idMeal}`, strArea, strCategory: 'Chicken', strInstructions,
+const rawMeal = (idMeal, strCountry, ings, strInstructions = 'Boil in a pot.') => ({
+  idMeal, strMeal: `Meal ${idMeal}`, strCountry, strArea: null, strCategory: 'Chicken', strInstructions,
   ...Object.fromEntries(ings.map((n, i) => [`strIngredient${i + 1}`, n])),
 });
 const anyFilters = { mealType: 'all', cuisine: 'Any', equipment: ['gas_stove', 'induction', 'oven', 'microwave'] };
@@ -46,7 +46,7 @@ test('ingredients that are the same thing match', () => {
     ['pepper', 'black pepper'], ['oil', 'olive oil'], ['rice', 'basmati rice'],
     ['aubergine', 'eggplant'], ['prawns', 'shrimp'], ['coriander', 'cilantro'],
     ['green chilli', 'green chili'], ['spring onions', 'scallions'], ['noodles', 'egg noodles'],
-    ['capsicum', 'red pepper'], ['bay leaf', 'bay leaves'],
+    ['capsicum', 'red pepper'], ['bay leaf', 'bay leaves'], ['egg plants', 'eggplant'], ['water', 'boiling water'], ['salt', 'sea salt'],
   ]) assert.ok(ingredientMatch(have, need), `${have} should match ${need}`);
 });
 
@@ -56,6 +56,7 @@ test('ingredients that only share letters or a word do not match', () => {
     ['pepper', 'bell pepper'], ['corn', 'cornstarch'], ['rice', 'rice flour'], ['butter', 'butternut squash'],
     ['chicken', 'chicken stock'], ['milk', 'coconut milk'], ['coconut', 'coconut milk'], ['egg', 'egg noodles'],
     ['potato', 'sweet potato'], ['tomato', 'tomato paste'], ['sugar', 'sugar snap peas'], ['cloves', 'garlic cloves'],
+    ['pepper', 'padron peppers'], ['salt', 'salt cod'], ['egg', 'egg rolls'], ['flour', 'flour tortilla'],
   ]) {
     assert.ok(!ingredientMatch(have, need), `${have} should not match ${need}`);
     assert.ok(!ingredientMatch(need, have), `${need} should not match ${have}`);
@@ -64,7 +65,7 @@ test('ingredients that only share letters or a word do not match', () => {
 
 test('halal check looks at whole words', () => {
   for (const name of [
-    'chicken drumsticks', 'graham crackers', 'hamburger buns', 'ginger beer', 'red wine vinegar',
+    'chicken drumsticks', 'breadcrumbs', 'graham crackers', 'hamburger buns', 'ginger beer', 'red wine vinegar',
     'turkey bacon', 'beef', 'ginger', 'non-alcoholic wine',
   ]) assert.ok(isHalalRecipe(recipe([name])), `${name} should be halal`);
   for (const name of [
@@ -106,7 +107,7 @@ test('water alone is not a substitute for buttermilk', () => {
 });
 
 test('no equipment selected leaves only no-cook recipes', async () => {
-  stubAPI([rawMeal('1', 'Greek', ['Lettuce'], 'Toss.'), rawMeal('2', 'Greek', ['Lettuce'])]);
+  stubAPI([rawMeal('1', 'Greece', ['Lettuce'], 'Toss.'), rawMeal('2', 'Greece', ['Lettuce'])]);
   const found = await RecipeAPI.findRecipes(['lettuce'], ['salt'], { ...anyFilters, equipment: [] });
   assert.deepEqual(found.map(r => r.id).join(), '1');
 });
@@ -118,15 +119,15 @@ test('an induction hob can cook stove-top recipes', async () => {
 });
 
 test('basics do not crowd out the typed ingredient', async () => {
-  const filler = Array.from({ length: 30 }, (_, i) => rawMeal(`f${i}`, 'British', ['Salt', 'Sugar', 'Garlic']));
-  stubAPI([...filler, rawMeal('target', 'British', ['Duck', 'Honey'])]);
+  const filler = Array.from({ length: 30 }, (_, i) => rawMeal(`f${i}`, 'United Kingdom', ['Salt', 'Sugar', 'Garlic']));
+  stubAPI([...filler, rawMeal('target', 'United Kingdom', ['Duck', 'Honey'])]);
   const found = await RecipeAPI.findRecipes(['duck'], ['salt', 'sugar', 'garlic'], anyFilters);
   assert.ok(found.some(r => r.id === 'target'));
 });
 
 test('cuisine filter searches the whole cuisine, not the top 25 of every cuisine', async () => {
-  const filler = Array.from({ length: 30 }, (_, i) => rawMeal(`f${i}`, 'British', ['Chicken', 'Salt']));
-  stubAPI([...filler, rawMeal('mx', 'Mexican', ['Chicken'])]);
+  const filler = Array.from({ length: 30 }, (_, i) => rawMeal(`f${i}`, 'United Kingdom', ['Chicken', 'Salt']));
+  stubAPI([...filler, rawMeal('mx', 'Mexico', ['Chicken'])]);
   const found = await RecipeAPI.findRecipes(['chicken'], ['salt'], { ...anyFilters, cuisine: 'Mexican' });
   assert.deepEqual(found.map(r => r.id).join(), 'mx');
 });
@@ -138,4 +139,12 @@ test('spelling fixes apply to whole words only', async () => {
   calls.length = 0;
   await RecipeAPI.searchRecipesByName('Kacchi Biriyani', anyFilters);
   assert.ok(calls[0].endsWith('s=biryani'), calls[0]);
+});
+
+test('cuisine comes from the country, because strArea is inconsistent', () => {
+  const cuisine = (strArea, strCountry) => RecipeAPI.normalizeMeal({ strArea, strCountry }).cuisine;
+  assert.equal(cuisine('India', 'India'), 'Indian');
+  assert.equal(cuisine(null, 'Bangladesh'), 'Bangladeshi');
+  assert.equal(cuisine('United States', 'United States'), 'American');
+  assert.equal(cuisine(null, 'Brazil'), 'Brazil');
 });
