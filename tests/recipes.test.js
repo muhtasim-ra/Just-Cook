@@ -5,17 +5,23 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-// recipes.js is a plain browser script, so give it a stand-in window
+// The app is made of plain browser scripts, so give them a stand-in window
 const window = {};
-const source = fs.readFileSync(path.join(__dirname, '..', 'recipes.js'), 'utf8');
-vm.runInNewContext(source, { window, console, setTimeout, clearTimeout, AbortController });
-const { RecipeAPI, BangladeshiRecipes, ingredientMatch, findSubstitutes, isHalalRecipe, scoreRecipe } = window;
+const saved = new Map();
+const localStorage = { getItem: k => saved.get(k) ?? null, setItem: (k, v) => saved.set(k, v) };
+const context = vm.createContext({ window, localStorage, console, setTimeout, clearTimeout, AbortController });
+for (const file of ['bangladeshi-recipes.js', 'recipes.js', 'i18n.js', 'kitchen.js']) {
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', file), 'utf8'), context, { filename: file });
+}
+const { RecipeAPI, BangladeshiRecipes, ingredientMatch, findSubstitutes, isHalalRecipe, scoreRecipe, I18n, STRINGS, Kitchen } = window;
 
 const recipe = (names, extra = {}) => ({
   id: 'x', name: 'Test dish', category: '', cuisine: 'World', mealType: 'full',
   equipment: ['gas_stove'], instructions: '',
   ingredients: names.map(name => ({ name, measure: '' })), ...extra,
 });
+
+const realFetchWithCache = RecipeAPI.fetchWithCache;
 
 // Answers API calls from a list of raw meals instead of the network
 function stubAPI(meals) {
@@ -147,4 +153,105 @@ test('cuisine comes from the country, because strArea is inconsistent', () => {
   assert.equal(cuisine(null, 'Bangladesh'), 'Bangladeshi');
   assert.equal(cuisine('United States', 'United States'), 'American');
   assert.equal(cuisine(null, 'Brazil'), 'Brazil');
+});
+
+test('results use the typed ingredient, not only basics', async () => {
+  stubAPI([]);
+  const found = await RecipeAPI.findRecipes(['chicken'], ['salt', 'water', 'onion'], anyFilters);
+  assert.ok(found.length > 0);
+  for (const r of found) assert.ok(r.ingredients.some(i => ingredientMatch('chicken', i.name)), r.name);
+});
+
+test('failed online requests are counted, so the page can say so', async () => {
+  const before = { ...RecipeAPI.stats };
+  await realFetchWithCache.call(RecipeAPI, 'https://example.invalid/'); // fetch does not exist here
+  assert.equal(RecipeAPI.stats.failed, before.failed + 1);
+});
+
+test('every built-in recipe is complete in both languages', () => {
+  const ids = new Set();
+  for (const r of BangladeshiRecipes) {
+    assert.ok(!ids.has(r.id), r.id);
+    ids.add(r.id);
+    assert.ok(r.nameBn && r.minutes > 0 && r.servings > 0, r.name);
+    assert.equal(r.instructions.split('\n').length, r.instructionsBn.split('\n').length, `${r.name}: steps`);
+    if (r.image) {
+      assert.ok(fs.existsSync(path.join(__dirname, '..', r.image)), r.image);
+      assert.ok(r.imageCredit.by && r.imageCredit.license && r.imageCredit.url, `${r.name}: photo credit`);
+    }
+  }
+});
+
+test('Bangla covers every message, ingredient and measure', () => {
+  assert.deepEqual(Object.keys(STRINGS.bn).sort(), Object.keys(STRINGS.en).sort());
+  for (const key of Object.keys(STRINGS.en)) {
+    const slots = text => (text.match(/\{\w+\}/g) || []).sort().join();
+    assert.equal(slots(STRINGS.bn[key]), slots(STRINGS.en[key]), key);
+  }
+  I18n.lang = 'bn';
+  try {
+    for (const r of BangladeshiRecipes) {
+      for (const { name, measure } of r.ingredients) {
+        assert.doesNotMatch(I18n.ingredient(name), /[a-z]/i, name);
+        assert.doesNotMatch(I18n.measure(measure), /[a-z]/i, `${r.name}: ${measure}`);
+      }
+    }
+    assert.equal(I18n.t('foundMany', { n: 25 }), '২৫টি রেসিপি পাওয়া গেছে');
+  } finally {
+    I18n.lang = 'en';
+  }
+});
+
+test('Bangla and romanised ingredient names are understood', () => {
+  assert.equal(I18n.toEnglish('আলু'), 'potato');
+  assert.equal(I18n.toEnglish(' Begun '), 'eggplant');
+  assert.equal(I18n.toEnglish('quinoa'), 'quinoa');
+});
+
+test('Bangla dish names search the online recipes in English', async () => {
+  const calls = stubAPI([]);
+  const found = await RecipeAPI.searchRecipesByName('মুরগি বিরিয়ানি', anyFilters);
+  assert.ok(calls[0].endsWith('s=chicken%20biryani'), calls[0]);
+  assert.ok(found.some(r => r.name === 'Kacchi Biryani'));
+});
+
+test('serving sizes scale amounts but not descriptions', () => {
+  for (const [measure, factor, expected] of [
+    ['500g', 2, '1000g'], ['1 1/2 cups', 2, '3 cups'], ['½ tsp', 2, '1 tsp'], ['1/2 cup', 0.5, '1/4 cup'],
+    ['4-5', 2, '8-10'], ['175g/6oz', 2, '350g/12oz'], ['1 (12 oz.) can', 2, '2 (12 oz.) can'],
+    ['2 x 400g tins', 2, '4 x 400g tins'], ['1.5 litres, full fat', 0.5, '0.75 litres, full fat'],
+    ['to taste', 3, 'to taste'], ['', 2, ''], ['1.5 tbsp', 1, '1.5 tbsp'],
+  ]) assert.equal(Kitchen.scaleMeasure(measure, factor), expected);
+});
+
+test('shopping list merges recipes and does not double up', () => {
+  const stew = recipe(['chicken', 'salt', 'saffron'], { id: 'a', name: 'Stew' });
+  stew.ingredients[0].measure = '500g';
+  let list = Kitchen.addMissingToList([], stew, ['salt'], 2, 'recipe:a');
+  list = Kitchen.addMissingToList(list, stew, ['salt'], 2, 'recipe:a');
+  list = Kitchen.addMissingToList(list, { ...stew, id: 'b', name: 'Soup' }, ['salt'], 1, 'recipe:b');
+  assert.deepEqual([...list.map(i => i.name)], ['chicken', 'saffron']);
+  assert.deepEqual([...list[0].sources.map(s => `${s.recipe} ${s.measure}`)], ['Stew 1000g', 'Soup 500g']);
+});
+
+test('making the list from a changed plan removes what is no longer planned', () => {
+  const dish = (id, ing) => ({ recipe: recipe([ing], { id, name: id }), factor: 1 });
+  let list = Kitchen.addToShoppingList([], 'milk', { id: 'manual' });
+  list = Kitchen.addPlanToList(list, { sat: { lunch: dish('a', 'beef') } }, []);
+  list = Kitchen.addPlanToList(list, { sun: { dinner: dish('b', 'fish') } }, []);
+  assert.deepEqual([...list.map(i => i.name)], ['milk', 'fish']);
+});
+
+test('damaged saved data falls back to the default', () => {
+  saved.set('justcook.plan', '{broken');
+  assert.deepEqual({ ...Kitchen.Store.load('plan', {}) }, {});
+  saved.set('justcook.shopping', '{"a":1}');
+  assert.equal(Kitchen.Store.load('shopping', []).length, 0);
+});
+
+test('the offline app saves every script the page loads', () => {
+  const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  for (const [, file] of read('index.html').matchAll(/<script src="([^"]+)"/g)) {
+    assert.ok(read('sw.js').includes(`'${file}'`), file);
+  }
 });

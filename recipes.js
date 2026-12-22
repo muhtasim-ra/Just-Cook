@@ -1,6 +1,7 @@
 // ============================================================================
 // Just Cook — Recipe Data Layer
-// TheMealDB API + Bangladeshi Recipes + Substitute Database
+// TheMealDB API, matching, substitutes and halal check.
+// The built-in recipes are in bangladeshi-recipes.js, which must load first.
 // ============================================================================
 
 const API_BASE = 'https://www.themealdb.com/api/json/v1/1';
@@ -164,415 +165,6 @@ const SubstituteDB = {
   'oil': ['butter', 'ghee', 'cooking spray'],
 };
 
-// ── Bangladeshi Recipes ─────────────────────────────────────────────────────
-const BangladeshiRecipes = [
-  {
-    id: 'bd_1',
-    name: 'Kacchi Biryani',
-    cuisine: 'Bangladeshi',
-    mealType: 'full',
-    category: 'Lamb',
-    equipment: ['gas_stove', 'oven'],
-    ingredients: [
-      { name: 'basmati rice', measure: '500g' },
-      { name: 'lamb', measure: '500g' },
-      { name: 'potato', measure: '3 medium' },
-      { name: 'yogurt', measure: '200g' },
-      { name: 'onion', measure: '3 large, sliced' },
-      { name: 'ghee', measure: '4 tbsp' },
-      { name: 'ginger', measure: '2 tbsp paste' },
-      { name: 'garlic', measure: '1 tbsp paste' },
-      { name: 'green chili', measure: '4-5' },
-      { name: 'saffron', measure: '1/2 tsp in warm milk' },
-      { name: 'cardamom', measure: '4-5 pods' },
-      { name: 'cinnamon', measure: '2 sticks' },
-      { name: 'bay leaves', measure: '2-3' },
-      { name: 'cloves', measure: '4-5' },
-      { name: 'nutmeg', measure: '1/4 tsp' },
-      { name: 'mace', measure: '1/4 tsp' },
-      { name: 'salt', measure: 'to taste' },
-      { name: 'lemon juice', measure: '2 tbsp' },
-      { name: 'rose water', measure: '1 tbsp' },
-    ],
-    instructions: 'Marinate lamb with yogurt, ginger-garlic paste, green chili, nutmeg, mace, lemon juice, and salt for at least 4 hours or overnight.\nSoak basmati rice for 30 minutes, then parboil until 70% cooked. Drain and set aside.\nDeep fry sliced onions until golden brown (beresta). Set aside.\nDeep fry potato halves until golden. Set aside.\nIn a heavy-bottomed pot, layer the marinated lamb at the bottom.\nPlace fried potatoes on top of the lamb.\nAdd a layer of parboiled rice.\nSprinkle fried onions, saffron milk, rose water, and ghee on top.\nSeal the pot tightly with dough or aluminum foil.\nCook on high heat for 10 minutes, then reduce to very low heat and cook for 1.5-2 hours (dum).\nLet it rest for 10 minutes before opening. Gently mix while serving.',
-    image: '',
-    youtubeUrl: '',
-    source: 'Traditional Bangladeshi Recipe',
-  },
-  {
-    id: 'bd_2',
-    name: 'Shorshe Ilish',
-    cuisine: 'Bangladeshi',
-    mealType: 'full',
-    category: 'Seafood',
-    equipment: ['gas_stove'],
-    ingredients: [
-      { name: 'hilsa', measure: '4 pieces' },
-      { name: 'mustard seeds', measure: '3 tbsp' },
-      { name: 'mustard oil', measure: '4 tbsp' },
-      { name: 'turmeric', measure: '1 tsp' },
-      { name: 'green chili', measure: '5-6' },
-      { name: 'onion', measure: '1 medium, sliced' },
-      { name: 'salt', measure: 'to taste' },
-      { name: 'water', measure: '1/2 cup' },
-    ],
-    instructions: 'Soak mustard seeds in water for 30 minutes, then grind into a smooth paste with green chilies.\nRub hilsa pieces with turmeric and salt. Lightly fry in mustard oil until slightly golden on both sides. Remove and set aside.\nIn the same oil, add sliced onions and fry until soft.\nAdd the mustard paste, remaining turmeric, salt, and water. Cook for 5 minutes.\nPlace the fried hilsa pieces into the mustard gravy.\nAdd slit green chilies on top and drizzle raw mustard oil.\nCover and cook on low heat for 10-12 minutes until fish is cooked through.\nServe hot with steamed rice.',
-    image: '',
-    youtubeUrl: '',
-    source: 'Traditional Bangladeshi Recipe',
-  },
-  {
-    id: 'bd_3',
-    name: 'Bhuna Khichuri',
-    cuisine: 'Bangladeshi',
-    mealType: 'full',
-    category: 'Vegetarian',
-    equipment: ['gas_stove'],
-    ingredients: [
-      { name: 'rice', measure: '2 cups' },
-      { name: 'lentils', measure: '1 cup (moong dal)' },
-      { name: 'onion', measure: '2 large, sliced' },
-      { name: 'ginger', measure: '1 tbsp paste' },
-      { name: 'garlic', measure: '1 tbsp paste' },
-      { name: 'turmeric', measure: '1 tsp' },
-      { name: 'cumin', measure: '1 tsp' },
-      { name: 'ghee', measure: '3 tbsp' },
-      { name: 'bay leaves', measure: '2' },
-      { name: 'cinnamon', measure: '1 stick' },
-      { name: 'cardamom', measure: '3 pods' },
-      { name: 'green chili', measure: '3-4' },
-      { name: 'salt', measure: 'to taste' },
-      { name: 'water', measure: '4 cups' },
-    ],
-    instructions: 'Wash rice and lentils separately. Soak for 20 minutes.\nHeat ghee in a heavy pot. Add bay leaves, cinnamon, and cardamom. Fry until fragrant.\nAdd sliced onions and fry until deep golden brown.\nAdd ginger-garlic paste and cook for 2 minutes.\nAdd turmeric, cumin, and salt. Stir well.\nDrain and add the soaked rice and lentils. Stir gently to coat with spices.\nAdd water and green chilies. Bring to a boil.\nReduce heat to low, cover tightly, and cook for 25-30 minutes until rice and lentils are fully cooked and the mixture is thick.\nDrizzle extra ghee on top before serving.',
-    image: '',
-    youtubeUrl: '',
-    source: 'Traditional Bangladeshi Recipe',
-  },
-  {
-    id: 'bd_4',
-    name: 'Beef Tehari',
-    cuisine: 'Bangladeshi',
-    mealType: 'full',
-    category: 'Beef',
-    equipment: ['gas_stove'],
-    ingredients: [
-      { name: 'basmati rice', measure: '3 cups' },
-      { name: 'beef', measure: '500g, cubed' },
-      { name: 'potato', measure: '2, quartered' },
-      { name: 'onion', measure: '3 large, sliced' },
-      { name: 'yogurt', measure: '100g' },
-      { name: 'ginger', measure: '1.5 tbsp paste' },
-      { name: 'garlic', measure: '1 tbsp paste' },
-      { name: 'turmeric', measure: '1 tsp' },
-      { name: 'chili powder', measure: '1.5 tsp' },
-      { name: 'cumin', measure: '1 tsp' },
-      { name: 'coriander', measure: '1 tsp powder' },
-      { name: 'garam masala', measure: '1 tsp' },
-      { name: 'cinnamon', measure: '2 sticks' },
-      { name: 'cardamom', measure: '4 pods' },
-      { name: 'bay leaves', measure: '2' },
-      { name: 'mustard oil', measure: '4 tbsp' },
-      { name: 'salt', measure: 'to taste' },
-      { name: 'water', measure: '5 cups' },
-    ],
-    instructions: 'Soak rice for 30 minutes. Drain and set aside.\nHeat oil and fry sliced onions until deep golden. Remove half for garnish.\nAdd beef cubes to the pot with remaining onions. Brown the meat on all sides.\nAdd ginger-garlic paste, turmeric, chili powder, cumin, coriander, and salt. Cook for 5 minutes.\nAdd yogurt and cook until oil separates.\nAdd water and bring to a boil. Simmer until beef is almost tender (about 40 minutes).\nAdd potatoes and cook for 10 more minutes.\nAdd the soaked rice, whole spices, and additional water if needed (rice should be just covered).\nCook on high until water is absorbed, then reduce to very low heat.\nCover tightly and cook on dum for 20-25 minutes.\nGarnish with fried onions and serve.',
-    image: '',
-    youtubeUrl: '',
-    source: 'Traditional Bangladeshi Recipe',
-  },
-  {
-    id: 'bd_5',
-    name: 'Chicken Rezala',
-    cuisine: 'Bangladeshi',
-    mealType: 'full',
-    category: 'Chicken',
-    equipment: ['gas_stove'],
-    ingredients: [
-      { name: 'chicken', measure: '1kg, pieces' },
-      { name: 'yogurt', measure: '200g' },
-      { name: 'onion', measure: '3 large, sliced' },
-      { name: 'cashews', measure: '10-12, soaked' },
-      { name: 'poppy seeds', measure: '2 tbsp, soaked' },
-      { name: 'ghee', measure: '3 tbsp' },
-      { name: 'ginger', measure: '1.5 tbsp paste' },
-      { name: 'garlic', measure: '1 tbsp paste' },
-      { name: 'green chili', measure: '5-6' },
-      { name: 'cardamom', measure: '5 pods' },
-      { name: 'cinnamon', measure: '2 sticks' },
-      { name: 'cloves', measure: '5' },
-      { name: 'bay leaves', measure: '2' },
-      { name: 'sugar', measure: '1 tsp' },
-      { name: 'rose water', measure: '1 tbsp' },
-      { name: 'salt', measure: 'to taste' },
-    ],
-    instructions: 'Grind soaked cashews and poppy seeds into a smooth paste.\nMarinate chicken with yogurt, ginger-garlic paste, salt, and sugar for 1 hour.\nHeat ghee in a pan. Add whole spices (cardamom, cinnamon, cloves, bay leaves) and fry until fragrant.\nAdd sliced onions and fry until light golden (do not brown — rezala should be white/light).\nAdd the marinated chicken. Cook on medium heat for 15 minutes.\nAdd the cashew-poppy seed paste. Stir well.\nAdd slit green chilies. Cook on low heat for 20-25 minutes until chicken is tender and the gravy is thick and creamy.\nAdd rose water and gently stir.\nServe hot with naan, paratha, or polao.',
-    image: '',
-    youtubeUrl: '',
-    source: 'Traditional Bangladeshi Recipe',
-  },
-  {
-    id: 'bd_6',
-    name: 'Doi Maach',
-    cuisine: 'Bangladeshi',
-    mealType: 'full',
-    category: 'Seafood',
-    equipment: ['gas_stove'],
-    ingredients: [
-      { name: 'fish', measure: '500g (rohu or carp), pieces' },
-      { name: 'yogurt', measure: '200g' },
-      { name: 'onion', measure: '2, sliced' },
-      { name: 'turmeric', measure: '1 tsp' },
-      { name: 'cumin', measure: '1 tsp powder' },
-      { name: 'ginger', measure: '1 tbsp paste' },
-      { name: 'sugar', measure: '1 tsp' },
-      { name: 'mustard oil', measure: '3 tbsp' },
-      { name: 'bay leaves', measure: '2' },
-      { name: 'cardamom', measure: '3 pods' },
-      { name: 'green chili', measure: '2-3' },
-      { name: 'salt', measure: 'to taste' },
-    ],
-    instructions: 'Rub fish pieces with turmeric and salt. Lightly fry in mustard oil until golden. Remove and set aside.\nIn the same oil, add bay leaves and cardamom. Fry briefly.\nAdd sliced onions and fry until golden.\nAdd ginger paste, cumin powder, remaining turmeric, and salt. Cook for 3 minutes.\nWhisk yogurt with sugar until smooth. Add to the pan.\nCook on low heat for 5-7 minutes, stirring constantly to prevent curdling.\nGently place fried fish into the yogurt gravy.\nAdd green chilies on top. Cover and cook on low heat for 10 minutes.\nServe with steamed rice.',
-    image: '',
-    youtubeUrl: '',
-    source: 'Traditional Bangladeshi Recipe',
-  },
-  {
-    id: 'bd_7',
-    name: 'Morog Polao',
-    cuisine: 'Bangladeshi',
-    mealType: 'full',
-    category: 'Chicken',
-    equipment: ['gas_stove'],
-    ingredients: [
-      { name: 'basmati rice', measure: '3 cups' },
-      { name: 'chicken', measure: '500g, pieces' },
-      { name: 'onion', measure: '3, sliced' },
-      { name: 'ghee', measure: '4 tbsp' },
-      { name: 'yogurt', measure: '100g' },
-      { name: 'ginger', measure: '1 tbsp paste' },
-      { name: 'garlic', measure: '1 tbsp paste' },
-      { name: 'cardamom', measure: '5 pods' },
-      { name: 'cinnamon', measure: '2 sticks' },
-      { name: 'cloves', measure: '5' },
-      { name: 'bay leaves', measure: '3' },
-      { name: 'saffron', measure: '1/4 tsp in warm milk' },
-      { name: 'raisins', measure: '2 tbsp' },
-      { name: 'cashews', measure: '10' },
-      { name: 'salt', measure: 'to taste' },
-      { name: 'water', measure: '4 cups' },
-    ],
-    instructions: 'Soak rice for 30 minutes. Drain.\nHeat ghee and fry cashews and raisins until golden. Remove and set aside.\nFry sliced onions until deep golden. Remove half for garnish.\nAdd chicken pieces and brown on all sides.\nAdd ginger-garlic paste, yogurt, and all whole spices. Cook until oil separates.\nAdd water and salt. Bring to a boil and simmer until chicken is tender.\nAdd soaked rice and saffron milk. Stir gently.\nCook on high until water is almost absorbed, then cover tightly.\nCook on very low heat (dum) for 20 minutes.\nGarnish with fried onions, cashews, and raisins before serving.',
-    image: '',
-    youtubeUrl: '',
-    source: 'Traditional Bangladeshi Recipe',
-  },
-  {
-    id: 'bd_8',
-    name: 'Begun Bharta',
-    cuisine: 'Bangladeshi',
-    mealType: 'full',
-    category: 'Vegetarian',
-    equipment: ['gas_stove'],
-    ingredients: [
-      { name: 'eggplant', measure: '2 large' },
-      { name: 'onion', measure: '1, finely chopped' },
-      { name: 'green chili', measure: '3-4, chopped' },
-      { name: 'mustard oil', measure: '2 tbsp' },
-      { name: 'cilantro', measure: '2 tbsp, chopped' },
-      { name: 'salt', measure: 'to taste' },
-    ],
-    instructions: 'Roast whole eggplants directly over a gas flame, turning frequently until the skin is charred and the flesh is completely soft.\nPeel off the charred skin under running water.\nMash the roasted eggplant flesh with a fork.\nAdd finely chopped onion, green chilies, salt, and raw mustard oil.\nMix everything well by hand.\nGarnish with chopped cilantro.\nServe immediately with hot steamed rice.',
-    image: '',
-    youtubeUrl: '',
-    source: 'Traditional Bangladeshi Recipe',
-  },
-  {
-    id: 'bd_9',
-    name: 'Aloo Bhorta',
-    cuisine: 'Bangladeshi',
-    mealType: 'full',
-    category: 'Vegetarian',
-    equipment: ['gas_stove'],
-    ingredients: [
-      { name: 'potato', measure: '4 large' },
-      { name: 'onion', measure: '1, finely chopped' },
-      { name: 'green chili', measure: '3-4, chopped' },
-      { name: 'mustard oil', measure: '2 tbsp' },
-      { name: 'cilantro', measure: '2 tbsp, chopped' },
-      { name: 'salt', measure: 'to taste' },
-    ],
-    instructions: 'Boil potatoes until fully tender. Peel and mash well.\nAdd finely chopped onion, green chilies, salt, and raw mustard oil.\nMash and mix everything together vigorously by hand.\nGarnish with chopped cilantro and an extra drizzle of mustard oil.\nServe with steamed rice and dal.',
-    image: '',
-    youtubeUrl: '',
-    source: 'Traditional Bangladeshi Recipe',
-  },
-  {
-    id: 'bd_10',
-    name: 'Masoor Daal',
-    cuisine: 'Bangladeshi',
-    mealType: 'full',
-    category: 'Vegetarian',
-    equipment: ['gas_stove'],
-    ingredients: [
-      { name: 'red lentils', measure: '1.5 cups' },
-      { name: 'onion', measure: '1, sliced' },
-      { name: 'turmeric', measure: '1/2 tsp' },
-      { name: 'garlic', measure: '3 cloves, sliced' },
-      { name: 'green chili', measure: '2-3' },
-      { name: 'vegetable oil', measure: '2 tbsp' },
-      { name: 'cumin', measure: '1/2 tsp seeds' },
-      { name: 'salt', measure: 'to taste' },
-      { name: 'water', measure: '3 cups' },
-      { name: 'cilantro', measure: 'for garnish' },
-    ],
-    instructions: 'Wash red lentils until water runs clear.\nBoil lentils with turmeric, salt, and water until completely soft and mushy (about 20 minutes).\nIn a separate pan, heat oil. Add cumin seeds and let them splutter.\nAdd sliced garlic and fry until golden.\nAdd sliced onion and fry until soft.\nPour the tempering over the cooked lentils. Stir well.\nAdd green chilies and cook for 2-3 more minutes.\nGarnish with cilantro and serve with steamed rice.',
-    image: '',
-    youtubeUrl: '',
-    source: 'Traditional Bangladeshi Recipe',
-  },
-  {
-    id: 'bd_11',
-    name: 'Chotpoti',
-    cuisine: 'Bangladeshi',
-    mealType: 'snack',
-    category: 'Starter',
-    equipment: ['gas_stove'],
-    ingredients: [
-      { name: 'chickpeas', measure: '2 cups, boiled' },
-      { name: 'potato', measure: '2, boiled and diced' },
-      { name: 'onion', measure: '1, finely chopped' },
-      { name: 'green chili', measure: '2-3, chopped' },
-      { name: 'cilantro', measure: '3 tbsp, chopped' },
-      { name: 'tamarind', measure: '2 tbsp paste' },
-      { name: 'cumin', measure: '1 tsp, roasted powder' },
-      { name: 'chili powder', measure: '1/2 tsp' },
-      { name: 'eggs', measure: '2, boiled' },
-      { name: 'salt', measure: 'to taste' },
-      { name: 'lemon juice', measure: '1 tbsp' },
-    ],
-    instructions: 'In a large bowl, combine boiled chickpeas and diced boiled potatoes.\nAdd chopped onion, green chilies, and cilantro.\nMix in tamarind paste, roasted cumin powder, chili powder, salt, and lemon juice.\nToss everything together well.\nSlice boiled eggs and place on top.\nDrizzle with extra tamarind sauce.\nServe immediately as a street-food style snack.',
-    image: '',
-    youtubeUrl: '',
-    source: 'Traditional Bangladeshi Recipe',
-  },
-  {
-    id: 'bd_12',
-    name: 'Fuchka',
-    cuisine: 'Bangladeshi',
-    mealType: 'snack',
-    category: 'Starter',
-    equipment: ['gas_stove'],
-    ingredients: [
-      { name: 'semolina', measure: '1 cup' },
-      { name: 'all-purpose flour', measure: '1/2 cup' },
-      { name: 'potato', measure: '3, boiled and mashed' },
-      { name: 'chickpeas', measure: '1 cup, boiled' },
-      { name: 'onion', measure: '1, finely chopped' },
-      { name: 'green chili', measure: '3-4, chopped' },
-      { name: 'tamarind', measure: '100g' },
-      { name: 'jaggery', measure: '50g' },
-      { name: 'cumin', measure: '1 tsp, roasted powder' },
-      { name: 'salt', measure: 'to taste' },
-      { name: 'vegetable oil', measure: 'for deep frying' },
-    ],
-    instructions: 'Make dough by mixing semolina, flour, and a pinch of salt with water. Knead into a stiff dough. Rest for 30 minutes.\nRoll out very thin and cut into small circles.\nDeep fry the circles in hot oil until puffed and crispy (puri shells).\nFor the filling: mix mashed potatoes, boiled chickpeas, chopped onion, green chili, cumin powder, and salt.\nFor tamarind water: soak tamarind in warm water, strain, add jaggery, salt, cumin powder, and chili. Mix well.\nTo serve: make a small hole in each puri, fill with potato-chickpea mixture, and pour tamarind water inside.\nServe immediately.',
-    image: '',
-    youtubeUrl: '',
-    source: 'Traditional Bangladeshi Recipe',
-  },
-  {
-    id: 'bd_13',
-    name: 'Singara',
-    cuisine: 'Bangladeshi',
-    mealType: 'snack',
-    category: 'Starter',
-    equipment: ['gas_stove'],
-    ingredients: [
-      { name: 'all-purpose flour', measure: '2 cups' },
-      { name: 'vegetable oil', measure: 'for deep frying + 3 tbsp' },
-      { name: 'potato', measure: '3, boiled and diced small' },
-      { name: 'onion', measure: '1, finely chopped' },
-      { name: 'green peas', measure: '1/2 cup' },
-      { name: 'cumin', measure: '1/2 tsp seeds' },
-      { name: 'turmeric', measure: '1/4 tsp' },
-      { name: 'chili powder', measure: '1/2 tsp' },
-      { name: 'ginger', measure: '1 tsp, grated' },
-      { name: 'cilantro', measure: '2 tbsp, chopped' },
-      { name: 'salt', measure: 'to taste' },
-    ],
-    instructions: 'Make the dough: combine flour, 3 tbsp oil, salt, and water. Knead into a firm dough. Rest for 20 minutes.\nFor the filling: heat oil, add cumin seeds. When they splutter, add onion and ginger. Sauté until soft.\nAdd peas, turmeric, chili powder, and salt. Cook for 3 minutes.\nAdd diced potatoes and cilantro. Mix well and let cool.\nDivide dough into balls. Roll each into an oval, cut in half.\nForm each half into a cone, fill with potato mixture, seal edges with water.\nDeep fry in medium-hot oil until golden brown and crispy.\nDrain on paper towels and serve hot with chutney.',
-    image: '',
-    youtubeUrl: '',
-    source: 'Traditional Bangladeshi Recipe',
-  },
-  {
-    id: 'bd_14',
-    name: 'Bhapa Pitha',
-    cuisine: 'Bangladeshi',
-    mealType: 'snack',
-    category: 'Dessert',
-    equipment: ['gas_stove'],
-    ingredients: [
-      { name: 'rice flour', measure: '2 cups' },
-      { name: 'coconut', measure: '1 cup, grated' },
-      { name: 'jaggery', measure: '1/2 cup, grated' },
-      { name: 'cardamom', measure: '1/2 tsp powder' },
-      { name: 'salt', measure: 'a pinch' },
-      { name: 'water', measure: 'as needed' },
-    ],
-    instructions: 'Mix grated coconut with grated jaggery and cardamom powder to make the filling.\nAdd a little water to rice flour and mix until crumbly (not a dough — it should feel like wet sand).\nTake a pitha mold or a small bowl. Place a layer of rice flour.\nAdd a spoonful of coconut-jaggery filling in the center.\nCover with another layer of rice flour.\nPlace in a steamer and steam for 12-15 minutes until cooked through.\nServe warm. The pitha should be soft and the filling melted.',
-    image: '',
-    youtubeUrl: '',
-    source: 'Traditional Bangladeshi Recipe',
-  },
-  {
-    id: 'bd_15',
-    name: 'Jilapi',
-    cuisine: 'Bangladeshi',
-    mealType: 'snack',
-    category: 'Dessert',
-    equipment: ['gas_stove'],
-    ingredients: [
-      { name: 'all-purpose flour', measure: '1 cup' },
-      { name: 'yogurt', measure: '2 tbsp' },
-      { name: 'baking powder', measure: '1/4 tsp' },
-      { name: 'sugar', measure: '1.5 cups (for syrup)' },
-      { name: 'water', measure: '1 cup (for syrup)' },
-      { name: 'saffron', measure: 'a pinch' },
-      { name: 'cardamom', measure: '2 pods, crushed' },
-      { name: 'lemon juice', measure: '1 tsp' },
-      { name: 'vegetable oil', measure: 'for deep frying' },
-    ],
-    instructions: 'Make the batter: mix flour, yogurt, baking powder, and enough water to make a smooth, flowing batter (like pancake batter). Rest for 8-12 hours or overnight.\nMake sugar syrup: boil sugar and water together. Add saffron, crushed cardamom, and lemon juice. Simmer until slightly sticky (one-string consistency). Keep warm.\nHeat oil for deep frying to medium heat.\nPour batter into a squeeze bottle or piping bag.\nSqueeze spiral/pretzel shapes directly into the hot oil.\nFry until golden and crispy on both sides.\nImmediately dip hot jilapi into warm sugar syrup for 30 seconds.\nRemove and serve warm or at room temperature.',
-    image: '',
-    youtubeUrl: '',
-    source: 'Traditional Bangladeshi Recipe',
-  },
-  {
-    id: 'bd_16',
-    name: 'Beguni',
-    cuisine: 'Bangladeshi',
-    mealType: 'snack',
-    category: 'Starter',
-    equipment: ['gas_stove'],
-    ingredients: [
-      { name: 'eggplant', measure: '1 large, sliced thin' },
-      { name: 'rice flour', measure: '1/2 cup' },
-      { name: 'all-purpose flour', measure: '1/4 cup' },
-      { name: 'turmeric', measure: '1/2 tsp' },
-      { name: 'chili powder', measure: '1/2 tsp' },
-      { name: 'salt', measure: 'to taste' },
-      { name: 'water', measure: 'as needed' },
-      { name: 'vegetable oil', measure: 'for deep frying' },
-    ],
-    instructions: 'Slice eggplant into thin rounds or long slices.\nMake batter by mixing rice flour, all-purpose flour, turmeric, chili powder, salt, and water into a smooth, medium-thick batter.\nHeat oil for deep frying.\nDip each eggplant slice into the batter, coating evenly.\nCarefully slide into hot oil and fry until golden and crispy on both sides.\nDrain on paper towels.\nServe hot as a snack, especially popular during rainy days with khichuri.',
-    image: '',
-    youtubeUrl: '',
-    source: 'Traditional Bangladeshi Recipe',
-  },
-];
-
 // ── Cuisine Mapping (TheMealDB country -> cuisine) ──────────────────────────
 // Keyed by country because the API's other field, strArea, is unreliable: it can
 // hold "Mexican", "India" or nothing at all. filter.php?a= accepts countries too.
@@ -594,10 +186,12 @@ const COUNTRY_TO_CUISINE = {
 // ── TheMealDB API Integration ───────────────────────────────────────────────
 const RecipeAPI = {
   cache: new Map(),
+  stats: { ok: 0, failed: 0 }, // Lets the page say when online recipes are missing
 
   // Fetch with custom 3-second timeout to prevent hanging page loads
   async fetchWithCache(url) {
     if (this.cache.has(url)) {
+      this.stats.ok++;
       return this.cache.get(url);
     }
     
@@ -610,9 +204,11 @@ const RecipeAPI = {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await response.json();
       this.cache.set(url, data);
+      this.stats.ok++;
       return data;
     } catch (error) {
       clearTimeout(id);
+      this.stats.failed++;
       console.warn(`API fetch failed or timed out for ${url}:`, error.name === 'AbortError' ? 'Timeout' : error);
       return null;
     }
@@ -677,7 +273,10 @@ const RecipeAPI = {
       return q;
     }
 
-    const normalizedQuery = normalizeQueryForAPI(query);
+    // The API only knows English, so translate Bangla words it can use
+    const banglaQuery = query.trim().normalize('NFC'); // Bangla letters can be stored in two ways
+    const localByName = BangladeshiRecipes.find(r => r.nameBn.normalize('NFC') === banglaQuery);
+    const normalizedQuery = normalizeQueryForAPI(localByName ? localByName.name : banglaQueryToEnglish(query));
     const queryLower = query.toLowerCase().trim();
     const normalizedQueryLower = normalizedQuery.toLowerCase().trim();
 
@@ -690,6 +289,7 @@ const RecipeAPI = {
       const scoreNorm = getStringSimilarity(name, normalizedQueryLower);
       
       return name.includes(queryLower) || 
+             r.nameBn.normalize('NFC').includes(banglaQuery) ||
              category.includes(queryLower) ||
              name.includes(normalizedQueryLower) || 
              category.includes(normalizedQueryLower) ||
@@ -743,13 +343,7 @@ const RecipeAPI = {
       })
       .catch(err => {
         console.error('searchRecipesByName error:', err);
-        return BangladeshiRecipes.filter(r => {
-          const name = r.name.toLowerCase();
-          const category = r.category.toLowerCase();
-          return name.includes(queryLower) || 
-                 category.includes(queryLower) ||
-                 getStringSimilarity(name, queryLower) > 0.35;
-        });
+        return localMatches;
       });
   },
 
@@ -825,13 +419,9 @@ const RecipeAPI = {
     const category = (raw.strCategory || '').toLowerCase();
     const mealType = snackCategories.includes(category) ? 'snack' : 'full';
 
-    // Estimate cook time from instruction length
+    // The API gives no cooking time, so estimate it from instruction length
     const wordCount = (raw.strInstructions || '').split(/\s+/).length;
-    let cookTime;
-    if (wordCount < 100) cookTime = '~20 min';
-    else if (wordCount < 200) cookTime = '~30 min';
-    else if (wordCount < 350) cookTime = '~45 min';
-    else cookTime = '~60+ min';
+    const minutes = wordCount < 100 ? 20 : wordCount < 200 ? 30 : wordCount < 350 ? 45 : 60;
 
     const cuisine = COUNTRY_TO_CUISINE[raw.strCountry] || raw.strArea || raw.strCountry || 'World';
 
@@ -844,7 +434,8 @@ const RecipeAPI = {
       equipment: [...new Set(equipment)],
       ingredients,
       instructions: raw.strInstructions || '',
-      cookTime,
+      minutes,
+      minutesEstimated: true,
       image: raw.strMealThumb || '',
       youtubeUrl: raw.strYoutube || '',
       source: raw.strSource || '',
@@ -861,10 +452,17 @@ const RecipeAPI = {
     const details = await Promise.all(candidateIds.map(id => this.getMealById(id)));
 
     const available = [...typed, ...staples];
-    return applyFilters([...details.filter(Boolean), ...BangladeshiRecipes], filters)
+    const scored = applyFilters([...details.filter(Boolean), ...BangladeshiRecipes], filters)
       .map(recipe => scoreRecipe(recipe, available))
       .filter(r => r.matchPercent > 10) // Only show recipes with some match
       .sort((a, b) => b.matchPercent - a.matchPercent);
+
+    // Someone who types "chicken" does not want rice cakes that only match on
+    // salt and water. Fall back to those only when nothing uses the ingredient.
+    const usesTyped = scored.filter(r => r.ingredients.some(
+      ({ name }) => typed.some(have => ingredientMatch(have, name))
+    ));
+    return usesTyped.length > 0 ? usesTyped : scored;
   },
 
   // Picks the 25 API meals worth loading in full. Meals that use the typed
@@ -912,6 +510,19 @@ const RecipeAPI = {
     return ids.size > 0 ? ids : null; // Lookup failed: applyFilters still checks
   },
 };
+
+const DISH_WORDS_BN = {
+  'বিরিয়ানি': 'biryani', 'কারি': 'curry', 'কাবাব': 'kebab', 'স্যুপ': 'soup', 'সালাদ': 'salad', 'পাস্তা': 'pasta',
+  'কেক': 'cake', 'খিচুড়ি': 'khichuri', 'পিৎজা': 'pizza', 'বার্গার': 'burger', 'নুডলস': 'noodles', 'রোস্ট': 'roast', 'ভাজা': 'fried',
+};
+
+function banglaQueryToEnglish(query) {
+  if (!/[\u0980-\u09FF]/.test(query)) return query;
+  const dishes = new Map(Object.entries(DISH_WORDS_BN).map(([bn, en]) => [bn.normalize('NFC'), en]));
+  return query.trim().normalize('NFC').split(/\s+/)
+    .map(word => dishes.get(word) || window.I18n.toEnglish(word))
+    .join(' ');
+}
 
 // ── Filtering & Scoring (shared by both search modes) ───────────────────────
 
@@ -1119,7 +730,6 @@ function isHalalRecipe(recipe) {
 
 // ── Global Exports ──────────────────────────────────────────────────────────
 window.RecipeAPI = RecipeAPI;
-window.BangladeshiRecipes = BangladeshiRecipes;
 window.SubstituteDB = SubstituteDB;
 window.ingredientMatch = ingredientMatch;
 window.findSubstitutes = findSubstitutes;

@@ -8,14 +8,17 @@ It is specifically customized for Bangladeshi and Muslim-friendly dietary prefer
 
 ##  Key Features
 
-*   **Pantry-First Search Mode**: Type ingredients you have in your fridge. Matches are queried, updated, and rendered in real-time.
-*   **Pantry Essentials (Basics)**: Quick-select rounded button chips for common kitchen staples (Water, Salt, Sugar, Garlic, Onion, Ginger, Pepper) checked by default. Uncheck any item you run out of to instantly update results.
-*   **Search by Recipe Name Mode**: Search for specific dish names (e.g., *Biryani*, *Pasta*, *Curry*). The app searches the database and maps all required ingredients against your pantry, showing exactly which items you are missing.
-*   **Fuzzy Matching & Spelling Tolerance**: Dice's Coefficient bigram similarity checks for spelling tolerance on dish names, mapping common variations (e.g., `biriyani` or `beryani` -> `biryani`, `chiken` -> `chicken`, `daal` -> `lentils`).
-*   **Halal Sorting & Prioritization**: Automatically inspects recipe names, categories, ingredients, and instructions to filter out non-Halal items (containing pork, lard, alcohol, bacon, wine, etc.). Non-Halal dishes are pushed to the absolute bottom of the list and marked with warning tags, while Halal dishes are prioritized at the top.
-*   **Recipe Details & Video badges**: Click any recipe card to open a full modal containing detailed steps, measures, substitute recommendations, and direct YouTube video tutorials.
-*   **Hover Tooltips**: Hover over the red cross indicator (`✗ X missing`) on any card to see a tooltip listing exactly what ingredients you are missing.
-*   **Responsive Dark Mode Design**: High-contrast, premium pitch-black layout with bold orange accents, optimized for desktops, tablets, and smartphones.
+*   **Pantry search**: Type the ingredients you have, in English, Bangla (`আলু`) or romanised Bangla (`alu`). Your pantry and filters are remembered between visits.
+*   **Dish search**: Search by name with spelling tolerance (`biriyani`, `beryani`), including Bangla names (`বিরিয়ানি`).
+*   **28 built-in Bangladeshi recipes**: Full steps in English and Bangla, with cooking time and serving size. More recipes come from TheMealDB.
+*   **Halal labels and "Halal only"**: Recipes that mention pork or alcohol are marked and listed last, or hidden. This is a word check, so check labels on items such as sausages yourself.
+*   **Substitutes**: Shows when something you have can replace a missing ingredient.
+*   **Serving sizes**: Scale the amounts up or down.
+*   **Favourites, weekly meal plan and shopping list**: Add missing ingredients from one recipe or the whole week, tick them off, or copy the list.
+*   **English and Bangla**: Switch the whole app with one button. Steps for online recipes stay in English.
+*   **Works like an app**: Install it on a phone or computer. The built-in recipes and anything opened before work offline.
+
+Everything you save stays in your own browser. There is no account and no server.
 
 ---
 
@@ -23,8 +26,9 @@ It is specifically customized for Bangladeshi and Muslim-friendly dietary prefer
 
 *   **Core**: HTML5, Vanilla JavaScript (ES6)
 *   **Styling**: Pure CSS3 variables, animations, and responsive flex/grid systems
-*   **API Integrations**: TheMealDB API (with client-side request timeout and cache controls)
-*   **Local Database**: Custom traditional Bangladeshi recipe collection (`recipes.js`)
+*   **API**: TheMealDB, with a request timeout and caching
+*   **Storage**: The browser's own local storage
+*   **Offline**: Service worker and web app manifest
 
 ---
 
@@ -33,7 +37,7 @@ It is specifically customized for Bangladeshi and Muslim-friendly dietary prefer
 Just Cook runs completely in the browser without requiring complex backend servers or database installations.
 
 ### Option 1: Direct Run
-Simply double-click `index.html` to open the app directly in your web browser.
+Double-click `index.html`. Everything works except installing the app and offline mode, which need Option 2 or the published website.
 
 ### Option 2: Local Web Server (Recommended)
 To run it on a local web server (to support correct pathing and caching):
@@ -49,13 +53,20 @@ To run it on a local web server (to support correct pathing and caching):
 ##  Project Structure
 
 ```
-recipe-finder/
-├── index.html     # Main HTML structure and layout
-├── styles.css     # CSS Variables, Animations, and Layout sheets
-├── recipes.js     # API requests, Local Bangladeshi DB, Halal classification, and Fuzzy search algorithms
-├── app.js         # Core UI state handlers and DOM bindings
-├── tests/         # Automated checks for matching, halal labels, filters and search
-└── README.md      # Repository documentation
+Just-Cook/
+├── index.html               # Page layout
+├── styles.css               # Colours, layout and phone design
+├── bangladeshi-recipes.js   # The 28 built-in recipes, English and Bangla
+├── recipes.js               # TheMealDB, ingredient matching, substitutes, halal check
+├── i18n.js                  # English and Bangla text and ingredient names
+├── kitchen.js               # Saved data, meal plan, shopping list, serving sizes
+├── app.js                   # Connects everything to the page
+├── sw.js                    # Offline support
+├── manifest.webmanifest     # Makes the app installable
+├── icons/                   # App icons
+├── images/recipes/          # Dish photos (see images/CREDITS.md)
+├── tests/                   # Automated checks
+└── README.md
 ```
 
 ---
