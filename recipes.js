@@ -1,5 +1,5 @@
 // ============================================================================
-// CookSmart — Recipe Data Layer
+// Just Cook — Recipe Data Layer
 // TheMealDB API + Bangladeshi Recipes + Substitute Database
 // ============================================================================
 
@@ -111,7 +111,7 @@ const SubstituteDB = {
   'soy sauce': ['tamari', 'coconut aminos', 'worcestershire sauce'],
   'tomato paste': ['tomato sauce', 'ketchup', 'sun-dried tomatoes'],
   'tomato sauce': ['passata', 'crushed tomatoes', 'tomato paste with water'],
-  'vinegar': ['lemon juice', 'lime juice', 'white wine'],
+  'vinegar': ['lemon juice', 'lime juice'],
   'lemon juice': ['lime juice', 'vinegar', 'orange juice'],
   'lemon': ['lime', 'vinegar'],
   'lime juice': ['lemon juice', 'vinegar'],
@@ -151,7 +151,7 @@ const SubstituteDB = {
   'beef stock': ['vegetable stock', 'mushroom broth'],
   'wine': ['grape juice', 'broth', 'vinegar with water'],
   'red wine': ['grape juice', 'beef broth', 'balsamic vinegar'],
-  'white wine': ['chicken broth', 'white grape juice', 'dry vermouth'],
+  'white wine': ['chicken broth', 'white grape juice'],
   'cornstarch': ['arrowroot', 'flour', 'potato starch'],
   'baking powder': ['baking soda with cream of tartar'],
   'baking soda': ['baking powder (use 3x amount)'],
@@ -573,6 +573,20 @@ const BangladeshiRecipes = [
   },
 ];
 
+// ── Cuisine Mapping (TheMealDB area -> filter chip) ─────────────────────────
+const AREA_TO_CUISINE = {
+  'American': 'American', 'British': 'British', 'Canadian': 'American',
+  'Chinese': 'Chinese', 'Croatian': 'Mediterranean', 'Dutch': 'Mediterranean',
+  'Egyptian': 'Middle Eastern', 'Filipino': 'Thai', 'French': 'French',
+  'Greek': 'Mediterranean', 'Indian': 'Indian', 'Irish': 'British',
+  'Italian': 'Italian', 'Jamaican': 'American', 'Japanese': 'Japanese',
+  'Kenyan': 'Middle Eastern', 'Malaysian': 'Thai', 'Mexican': 'Mexican',
+  'Moroccan': 'Middle Eastern', 'Polish': 'Mediterranean', 'Portuguese': 'Mediterranean',
+  'Russian': 'Mediterranean', 'Spanish': 'Mediterranean', 'Thai': 'Thai',
+  'Tunisian': 'Middle Eastern', 'Turkish': 'Middle Eastern', 'Vietnamese': 'Vietnamese',
+  'Korean': 'Korean',
+};
+
 // ── TheMealDB API Integration ───────────────────────────────────────────────
 const RecipeAPI = {
   cache: new Map(),
@@ -650,11 +664,12 @@ const RecipeAPI = {
         'kichuri': 'khichuri',
         'khichri': 'khichuri',
       };
-      for (const [key, val] of Object.entries(mappings)) {
-        if (q.includes(key)) {
-          q = q.replace(new RegExp(key, 'g'), val);
-        }
-      }
+      // Replace whole words only, so "dal" does not rewrite part of "vindaloo",
+      // and drop repeats, so "kacchi biriyani" becomes "biryani".
+      q = q.split(/\s+/)
+        .map(word => mappings[word] || word)
+        .filter((word, i, words) => word !== words[i - 1])
+        .join(' ');
       return q;
     }
 
@@ -705,26 +720,7 @@ const RecipeAPI = {
           return true;
         });
 
-        // Apply filters (mealType, equipment, cuisine)
-        if (filters) {
-          const { mealType, equipment, cuisine } = filters;
-          if (mealType && mealType !== 'all') {
-            allRecipes = allRecipes.filter(r => r.mealType === mealType);
-          }
-          if (equipment && equipment.length > 0) {
-            allRecipes = allRecipes.filter(r => {
-              if (r.equipment.includes('no_cook')) return true;
-              return r.equipment.some(eq => equipment.includes(eq));
-            });
-          }
-          if (cuisine && cuisine !== 'Any') {
-            if (cuisine === 'Bangladeshi') {
-              allRecipes = allRecipes.filter(r => r.cuisine === 'Bangladeshi');
-            } else {
-              allRecipes = allRecipes.filter(r => r.cuisine === cuisine);
-            }
-          }
-        }
+        if (filters) allRecipes = applyFilters(allRecipes, filters);
 
         // Sort by fuzzy match relevance score descending
         allRecipes.sort((a, b) => {
@@ -753,33 +749,23 @@ const RecipeAPI = {
       });
   },
 
+  // fetchWithCache returns null on failure, so callers must merge in their own
+  // offline list rather than wait for an exception.
   async getAllIngredients() {
-    try {
-      const data = await this.fetchWithCache(`${API_BASE}/list.php?i=list`);
-      const apiIngredients = data && data.meals
-        ? data.meals.map(m => m.strIngredient.toLowerCase().trim()).filter(Boolean)
-        : [];
-
-      // Merge in Bangladeshi recipe ingredients
-      const bdIngredients = new Set();
-      BangladeshiRecipes.forEach(r => {
-        r.ingredients.forEach(i => bdIngredients.add(i.name.toLowerCase().trim()));
-      });
-
-      const allSet = new Set([...apiIngredients, ...bdIngredients]);
-      return [...allSet].sort();
-    } catch (error) {
-      console.warn('Failed to load ingredient list, using local fallback only:', error);
-      const bdIngredients = new Set();
-      BangladeshiRecipes.forEach(r => {
-        r.ingredients.forEach(i => bdIngredients.add(i.name.toLowerCase().trim()));
-      });
-      return [...bdIngredients].sort();
-    }
+    const data = await this.fetchWithCache(`${API_BASE}/list.php?i=list`);
+    const names = new Set();
+    ((data && data.meals) || []).forEach(m => {
+      const name = (m.strIngredient || '').toLowerCase().trim();
+      if (name) names.add(name);
+    });
+    BangladeshiRecipes.forEach(r => {
+      r.ingredients.forEach(i => names.add(i.name.toLowerCase().trim()));
+    });
+    return [...names].sort();
   },
 
   async searchByIngredient(ingredient) {
-    const encoded = encodeURIComponent(ingredient.trim());
+    const encoded = encodeURIComponent(ingredient.trim().replace(/\s+/g, '_'));
     const data = await this.fetchWithCache(`${API_BASE}/filter.php?i=${encoded}`);
     if (!data || !data.meals) return [];
     return data.meals.map(m => ({
@@ -821,13 +807,13 @@ const RecipeAPI = {
     // Detect equipment from instructions
     const instructions = (raw.strInstructions || '').toLowerCase();
     const equipment = [];
-    if (/\boven\b|preheat|bake\b|roast\b/i.test(instructions)) equipment.push('oven');
-    if (/\bmicrowave\b/i.test(instructions)) equipment.push('microwave');
-    if (/\bstove\b|\bpan\b|\bskillet\b|\bsaut[eé]\b|\bfry\b|\bsimmer\b|\bboil\b|\bpot\b|\bwok\b/i.test(instructions)) {
+    if (/\boven\b|\bpreheat|\bbak(e|ed|ing)\b|\broast(ed|ing)?\b/.test(instructions)) equipment.push('oven');
+    if (/\bmicrowav/.test(instructions)) equipment.push('microwave');
+    if (/\bstove|\b(sauce|frying )?pans?\b|\bskillet|\bsaut[eé]|\bfr(y|ied|ying)\b|\bsimmer|\bboil|\bpot\b|\bwok\b/.test(instructions)) {
       equipment.push('gas_stove');
       equipment.push('induction');
     }
-    if (/\bgrill\b|\bbbq\b|\bbarbecue\b/i.test(instructions)) equipment.push('gas_stove');
+    if (/\bgrill|\bbbq\b|\bbarbecue/.test(instructions)) equipment.push('gas_stove');
     if (equipment.length === 0) equipment.push('no_cook');
 
     // Determine meal type from category
@@ -843,20 +829,7 @@ const RecipeAPI = {
     else if (wordCount < 350) cookTime = '~45 min';
     else cookTime = '~60+ min';
 
-    // Map cuisine
-    const areaMap = {
-      'American': 'American', 'British': 'British', 'Canadian': 'American',
-      'Chinese': 'Chinese', 'Croatian': 'Mediterranean', 'Dutch': 'Mediterranean',
-      'Egyptian': 'Middle Eastern', 'Filipino': 'Thai', 'French': 'French',
-      'Greek': 'Mediterranean', 'Indian': 'Indian', 'Irish': 'British',
-      'Italian': 'Italian', 'Jamaican': 'American', 'Japanese': 'Japanese',
-      'Kenyan': 'Middle Eastern', 'Malaysian': 'Thai', 'Mexican': 'Mexican',
-      'Moroccan': 'Middle Eastern', 'Polish': 'Mediterranean', 'Portuguese': 'Mediterranean',
-      'Russian': 'Mediterranean', 'Spanish': 'Mediterranean', 'Thai': 'Thai',
-      'Tunisian': 'Middle Eastern', 'Turkish': 'Middle Eastern', 'Vietnamese': 'Vietnamese',
-      'Korean': 'Korean',
-    };
-    const cuisine = areaMap[raw.strArea] || raw.strArea || 'World';
+    const cuisine = AREA_TO_CUISINE[raw.strArea] || raw.strArea || 'World';
 
     return {
       id: raw.idMeal,
@@ -874,236 +847,215 @@ const RecipeAPI = {
     };
   },
 
-  async findRecipes(userIngredients, filters) {
-    const { mealType, equipment, cuisine } = filters;
-    const userIngsLower = userIngredients.map(i => i.toLowerCase().trim());
+  // userIngredients: what the user typed. basics: the ticked pantry staples.
+  async findRecipes(userIngredients, basics, filters) {
+    const typed = userIngredients.map(i => i.toLowerCase().trim()).filter(Boolean);
+    const staples = basics.map(i => i.toLowerCase().trim()).filter(Boolean);
+    if (typed.length === 0) return [];
 
-    if (userIngsLower.length === 0) return [];
+    const candidateIds = await this.findCandidateIds(typed, staples, filters.cuisine);
+    const details = await Promise.all(candidateIds.map(id => this.getMealById(id)));
 
-    try {
-      // 1. Search by each user ingredient in parallel (with batching)
-      const mealCounts = new Map(); // mealId -> { count, info }
-      const batchSize = 5;
+    const available = [...typed, ...staples];
+    return applyFilters([...details.filter(Boolean), ...BangladeshiRecipes], filters)
+      .map(recipe => scoreRecipe(recipe, available))
+      .filter(r => r.matchPercent > 10) // Only show recipes with some match
+      .sort((a, b) => b.matchPercent - a.matchPercent);
+  },
 
-      for (let i = 0; i < userIngsLower.length; i += batchSize) {
-        const batch = userIngsLower.slice(i, i + batchSize);
-        const results = await Promise.allSettled(
-          batch.map(ing => this.searchByIngredient(ing))
-        );
+  // Picks the 25 API meals worth loading in full. Meals that use the typed
+  // ingredients come first; staples such as salt only break ties. Otherwise
+  // seven staples would push out every recipe with the ingredient searched for.
+  async findCandidateIds(typed, staples, cuisine) {
+    if (cuisine === 'Bangladeshi') return []; // Local recipes only
 
-        results.forEach(result => {
-          if (result.status === 'fulfilled' && result.value) {
-            result.value.forEach(meal => {
-              const existing = mealCounts.get(meal.idMeal);
-              if (existing) {
-                existing.count++;
-              } else {
-                mealCounts.set(meal.idMeal, { count: 1, info: meal });
-              }
-            });
-          }
+    const allowedIds = await this.getMealIdsForCuisine(cuisine);
+    const counts = new Map(); // mealId -> { typed, staples }
+    const searches = [
+      ...typed.map(name => ({ name, kind: 'typed' })),
+      ...staples.map(name => ({ name, kind: 'staples' })),
+    ];
+    const batchSize = 5;
+
+    for (let i = 0; i < searches.length; i += batchSize) {
+      const batch = searches.slice(i, i + batchSize);
+      const results = await Promise.all(batch.map(s => this.searchByIngredient(s.name)));
+      results.forEach((meals, n) => {
+        meals.forEach(({ idMeal }) => {
+          if (allowedIds && !allowedIds.has(idMeal)) return;
+          const count = counts.get(idMeal) || { typed: 0, staples: 0 };
+          count[batch[n].kind]++;
+          counts.set(idMeal, count);
         });
-
-        // Small delay between batches
-        if (i + batchSize < userIngsLower.length) {
-          await new Promise(resolve => setTimeout(resolve, 100));
-        }
-      }
-
-      // 2. Sort by count descending, take top 25
-      const sorted = [...mealCounts.entries()]
-        .sort((a, b) => b[1].count - a[1].count)
-        .slice(0, 25);
-
-      // 3. Fetch full details for candidates
-      const detailResults = await Promise.allSettled(
-        sorted.map(([id]) => this.getMealById(id))
-      );
-
-      let recipes = detailResults
-        .filter(r => r.status === 'fulfilled' && r.value)
-        .map(r => r.value);
-
-      // 4. Apply cuisine filter
-      if (cuisine && cuisine !== 'Any') {
-        if (cuisine === 'Bangladeshi') {
-          recipes = []; // TheMealDB won't have Bangladeshi, only local
-        } else {
-          recipes = recipes.filter(r => r.cuisine === cuisine);
-        }
-      }
-
-      // 5. Apply meal type filter
-      if (mealType && mealType !== 'all') {
-        recipes = recipes.filter(r => r.mealType === mealType);
-      }
-
-      // 6. Apply equipment filter
-      if (equipment && equipment.length > 0) {
-        recipes = recipes.filter(r => {
-          if (r.equipment.includes('no_cook')) return true;
-          return r.equipment.some(eq => equipment.includes(eq));
-        });
-      }
-
-      // 7. Calculate match scores
-      recipes = recipes.map(recipe => {
-        const recipeIngs = recipe.ingredients.map(i => i.name.toLowerCase());
-        const matched = [];
-        const missing = [];
-
-        recipeIngs.forEach(ri => {
-          const hasIt = userIngsLower.some(ui => ingredientMatch(ui, ri));
-          if (hasIt) matched.push(ri);
-          else missing.push(ri);
-        });
-
-        const substitutable = missing.filter(mi => {
-          const subs = findSubstitutes(mi);
-          return subs && subs.some(sub =>
-            userIngsLower.some(ui => ingredientMatch(ui, sub.toLowerCase()))
-          );
-        });
-
-        const matchPercent = recipeIngs.length > 0
-          ? ((matched.length + substitutable.length * 0.5) / recipeIngs.length) * 100
-          : 0;
-
-        return {
-          ...recipe,
-          matchedIngredients: matched,
-          missingIngredients: missing,
-          substitutableIngredients: substitutable.map(s => ({ name: s })),
-          matchPercent: Math.min(matchPercent, 100),
-        };
       });
-
-      // 8. Merge Bangladeshi recipes
-      let bdRecipes = [...BangladeshiRecipes];
-
-      // Filter Bangladeshi recipes
-      if (cuisine && cuisine !== 'Any' && cuisine !== 'Bangladeshi') {
-        bdRecipes = [];
+      // Small delay between batches
+      if (i + batchSize < searches.length) {
+        await new Promise(resolve => setTimeout(resolve, 100));
       }
-      if (mealType && mealType !== 'all') {
-        bdRecipes = bdRecipes.filter(r => r.mealType === mealType);
-      }
-      if (equipment && equipment.length > 0) {
-        bdRecipes = bdRecipes.filter(r => {
-          return r.equipment.some(eq => equipment.includes(eq));
-        });
-      }
-
-      // Score Bangladeshi recipes
-      bdRecipes = bdRecipes.map(recipe => {
-        const recipeIngs = recipe.ingredients.map(i => i.name.toLowerCase());
-        const matched = [];
-        const missing = [];
-
-        recipeIngs.forEach(ri => {
-          const hasIt = userIngsLower.some(ui => ingredientMatch(ui, ri));
-          if (hasIt) matched.push(ri);
-          else missing.push(ri);
-        });
-
-        const substitutable = missing.filter(mi => {
-          const subs = findSubstitutes(mi);
-          return subs && subs.some(sub =>
-            userIngsLower.some(ui => ingredientMatch(ui, sub.toLowerCase()))
-          );
-        });
-
-        const matchPercent = recipeIngs.length > 0
-          ? ((matched.length + substitutable.length * 0.5) / recipeIngs.length) * 100
-          : 0;
-
-        return {
-          ...recipe,
-          matchedIngredients: matched,
-          missingIngredients: missing,
-          substitutableIngredients: substitutable.map(s => ({ name: s })),
-          matchPercent: Math.min(matchPercent, 100),
-        };
-      });
-
-      // Combine and sort
-      const allRecipes = [...recipes, ...bdRecipes]
-        .filter(r => r.matchPercent > 10) // Only show recipes with some match
-        .sort((a, b) => b.matchPercent - a.matchPercent);
-
-      return allRecipes;
-
-    } catch (error) {
-      console.error('findRecipes error:', error);
-      // Fallback: at least return matching Bangladeshi recipes
-      return BangladeshiRecipes
-        .filter(r => mealType === 'all' || r.mealType === mealType)
-        .filter(r => cuisine === 'Any' || r.cuisine === cuisine || cuisine === 'Bangladeshi')
-        .map(recipe => ({
-          ...recipe,
-          matchedIngredients: [],
-          missingIngredients: recipe.ingredients.map(i => i.name),
-          substitutableIngredients: [],
-          matchPercent: 20,
-        }));
     }
+
+    return [...counts.entries()]
+      .sort(([, a], [, b]) => b.typed - a.typed || b.staples - a.staples)
+      .slice(0, 25)
+      .map(([id]) => id);
+  },
+
+  // Returns the ids of every meal in a cuisine, or null for "no restriction".
+  // Without this, the filter only saw the top 25 meals of all cuisines.
+  async getMealIdsForCuisine(cuisine) {
+    if (!cuisine || cuisine === 'Any') return null;
+    const areas = Object.keys(AREA_TO_CUISINE).filter(a => AREA_TO_CUISINE[a] === cuisine);
+    const lists = await Promise.all(areas.map(a => this.filterByArea(a)));
+    const ids = new Set(lists.flat().map(m => m.idMeal));
+    return ids.size > 0 ? ids : null; // Lookup failed: applyFilters still checks
   },
 };
 
-// ── Helper Functions ────────────────────────────────────────────────────────
+// ── Filtering & Scoring (shared by both search modes) ───────────────────────
 
-function ingredientMatch(userIngredient, recipeIngredient) {
-  const u = userIngredient.toLowerCase().trim();
-  const r = recipeIngredient.toLowerCase().trim();
+function applyFilters(recipes, { mealType, equipment, cuisine }) {
+  return recipes.filter(r => {
+    if (mealType && mealType !== 'all' && r.mealType !== mealType) return false;
+    if (cuisine && cuisine !== 'Any' && r.cuisine !== cuisine) return false;
+    if (equipment && !canCookWith(r, equipment)) return false;
+    return true;
+  });
+}
 
-  // Exact match
-  if (u === r) return true;
+// An empty equipment list means "I have nothing", so only no-cook recipes pass.
+function canCookWith(recipe, equipment) {
+  return recipe.equipment.some(eq => eq === 'no_cook' || hasEquipment(eq, equipment));
+}
 
-  // One contains the other (fuzzy)
-  if (r.includes(u) || u.includes(r)) return true;
+// Gas and induction are both stove-tops, so either one covers the other.
+function hasEquipment(needed, equipment) {
+  const stoves = ['gas_stove', 'induction'];
+  if (stoves.includes(needed)) return stoves.some(s => equipment.includes(s));
+  return equipment.includes(needed);
+}
 
-  // Handle plurals
-  if (u + 's' === r || u === r + 's') return true;
-  if (u + 'es' === r || u === r + 'es') return true;
+// Sorts each ingredient into matched, substitutable or missing.
+// A substitute counts for half.
+function scoreRecipe(recipe, available) {
+  const matched = [];
+  const missing = [];
+  const substitutable = [];
 
-  // Handle common variations
-  const normalizations = {
-    'tomatoes': 'tomato', 'potatoes': 'potato', 'onions': 'onion',
-    'carrots': 'carrot', 'eggs': 'egg', 'lemons': 'lemon',
-    'limes': 'lime', 'peppers': 'pepper', 'mushrooms': 'mushroom',
-    'chillies': 'chili', 'chilli': 'chili', 'chilies': 'chili',
-    'aubergine': 'eggplant', 'courgette': 'zucchini',
-    'coriander': 'cilantro', 'capsicum': 'bell pepper',
-    'prawns': 'shrimp', 'spring onion': 'scallion',
-    'green onion': 'scallion', 'scallions': 'scallion',
+  recipe.ingredients.forEach(({ name }) => {
+    if (available.some(a => ingredientMatch(a, name))) {
+      matched.push(name);
+      return;
+    }
+    const options = findSubstitutes(name);
+    const usable = options.filter(sub => hasSubstitute(sub, available));
+    if (usable.length > 0) substitutable.push({ name, usable });
+    else missing.push(name);
+  });
+
+  const total = recipe.ingredients.length;
+  return {
+    ...recipe,
+    matchedIngredients: matched,
+    missingIngredients: missing,
+    substitutableIngredients: substitutable,
+    matchPercent: total > 0 ? ((matched.length + substitutable.length * 0.5) / total) * 100 : 0,
   };
+}
 
-  const nu = normalizations[u] || u;
-  const nr = normalizations[r] || r;
-  if (nu === nr) return true;
-  if (nr.includes(nu) || nu.includes(nr)) return true;
+// ── Ingredient Matching ─────────────────────────────────────────────────────
 
-  return false;
+// Different names for the same thing. Longer names must come first.
+const INGREDIENT_ALIASES = [
+  ['clove of garlic', 'garlic'], ['garlic clove', 'garlic'],
+  ['spring onion', 'scallion'], ['green onion', 'scallion'],
+  ['capsicum', 'bell pepper'], ['red pepper', 'bell pepper'],
+  ['green pepper', 'bell pepper'], ['yellow pepper', 'bell pepper'],
+  ['aubergine', 'eggplant'], ['courgette', 'zucchini'],
+  ['coriander', 'cilantro'], ['prawn', 'shrimp'],
+  ['chilli', 'chili'], ['chile', 'chili'], ['chily', 'chili'],
+];
+
+// Words that turn an ingredient into a different product: owning chicken does
+// not mean owning chicken stock, and owning rice does not mean owning rice flour.
+const PRODUCT_WORDS = [
+  'stock', 'broth', 'bouillon', 'sauce', 'vinegar', 'flour', 'oil', 'noodle',
+  'wine', 'milk', 'cream', 'butter', 'paste', 'powder', 'flake', 'water', 'ale',
+  'beer', 'jam', 'soup', 'syrup',
+];
+
+// The same idea where the ordinary word comes last: owning pepper does not mean
+// owning bell pepper.
+const DISTINCT_PRODUCTS = [
+  'bell pepper', 'cayenne pepper', 'chili pepper', 'jalapeno pepper',
+  'banana pepper', 'poblano pepper', 'sichuan pepper', 'szechuan pepper',
+  'sweet potato', 'water chestnut', 'sugar snap', 'ginger biscuit',
+  'ginger cordial', 'milk chocolate', 'rose water', 'coconut water',
+  'coconut milk', 'almond milk', 'oat milk', 'soy milk', 'cashew milk',
+  'condensed milk', 'evaporated milk', 'sour cream', 'ice cream', 'coconut cream',
+  'cashew cream', 'cream cheese', 'cream of tartar', 'peanut butter',
+  'butter bean', 'green bean', 'cauliflower rice', 'flax egg', 'chia egg',
+  'mustard seed', 'cilantro seed', 'ground cilantro', 'rice cake',
+];
+
+// Garlic or ginger paste is just the crushed fresh ingredient.
+const PASTE_IS_SAME = ['garlic', 'ginger'];
+
+function singularize(word) {
+  if (word === 'leaves') return 'leaf';
+  if (word.length <= 3 || /(ss|us)$/.test(word)) return word;
+  if (/ies$/.test(word)) return word.slice(0, -3) + 'y';
+  if (/(oes|ches|shes|xes)$/.test(word)) return word.slice(0, -2);
+  return word.replace(/s$/, '');
+}
+
+const canonicalCache = new Map();
+
+function canonicalIngredient(name) {
+  if (canonicalCache.has(name)) return canonicalCache.get(name);
+  let text = ` ${name.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).map(singularize).join(' ')} `;
+  for (const [alias, standard] of INGREDIENT_ALIASES) {
+    text = text.replaceAll(` ${alias} `, ` ${standard} `);
+  }
+  if (PASTE_IS_SAME.some(w => text.includes(` ${w} `))) text = text.replace(' paste ', ' ');
+  const result = { text, words: text.trim().split(' ').filter(Boolean) };
+  canonicalCache.set(name, result);
+  return result;
+}
+
+// True when one name is a more specific version of the other, compared by whole
+// words: "chicken" matches "chicken breast", but "egg" does not match "eggplant".
+function ingredientMatch(userIngredient, recipeIngredient) {
+  const u = canonicalIngredient(userIngredient);
+  const r = canonicalIngredient(recipeIngredient);
+  if (u.words.length === 0 || r.words.length === 0) return false;
+  if (u.text === r.text) return true;
+
+  const [short, long] = u.words.length <= r.words.length ? [u, r] : [r, u];
+  if (!short.words.every(w => long.words.includes(w))) return false;
+  if (PRODUCT_WORDS.some(w => long.words.includes(w) && !short.words.includes(w))) return false;
+  return !DISTINCT_PRODUCTS.some(p => long.text.includes(` ${p} `) && !short.text.includes(` ${p} `));
+}
+
+// Substitutes can need several things, such as "yogurt with water". All of them
+// must be available; otherwise plain water would count as a buttermilk substitute.
+function hasSubstitute(substitute, available) {
+  return substitute
+    .replace(/\(.*?\)/g, '')
+    .replace(/ without .*/, '')
+    .split(/ with | and /)
+    .every(part => available.some(a => ingredientMatch(a, part)));
 }
 
 function findSubstitutes(ingredient) {
   const ing = ingredient.toLowerCase().trim();
-
-  // Direct lookup
   if (SubstituteDB[ing]) return SubstituteDB[ing];
 
-  // Try without plurals
-  const singular = ing.replace(/s$/, '').replace(/es$/, '');
-  if (SubstituteDB[singular]) return SubstituteDB[singular];
-
-  // Try partial match
-  for (const [key, subs] of Object.entries(SubstituteDB)) {
-    if (ing.includes(key) || key.includes(ing)) {
-      return subs;
-    }
-  }
-
-  return [];
+  // Otherwise use the most specific entry that matches by whole words
+  const matches = Object.keys(SubstituteDB).filter(key => ingredientMatch(key, ing));
+  if (matches.length === 0) return [];
+  const wordCount = key => canonicalIngredient(key).words.length;
+  matches.sort((a, b) => wordCount(b) - wordCount(a));
+  return SubstituteDB[matches[0]];
 }
 
 function getVideoUrl(recipeName, cuisine) {
@@ -1111,44 +1063,48 @@ function getVideoUrl(recipeName, cuisine) {
   return `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`;
 }
 
+// ── Halal Check ─────────────────────────────────────────────────────────────
+
+const PORK_TERMS = [
+  'pork', 'bacon', 'ham', 'gammon', 'lard', 'lardons?', 'prosciutto', 'pancetta',
+  'pepperoni', 'salami', 'chorizo', 'gelatine?',
+];
+const ALCOHOL_TERMS = [
+  'wines?', 'beers?', 'rum', 'brandy', 'sherry', 'sake', 'mirin', 'champagne',
+  'bourbon', 'whiske?y', 'vodka', 'gin', 'tequila', 'cognac', 'marsala',
+  'vermouth', 'stout', 'alcohol', 'liqueur',
+];
+
+// \b keeps "drumsticks" (rum) and "graham crackers" (ham) from being flagged
+const NON_HALAL_INGREDIENT = new RegExp(`\\b(${[...PORK_TERMS, ...ALCOHOL_TERMS].join('|')})\\b`, 'i');
+
+// Instructions are free text ("for the sake of", "a stout pan"), so words with
+// an everyday meaning are only trusted in the ingredient list.
+const NON_HALAL_INSTRUCTION = new RegExp(
+  `\\b(${[...PORK_TERMS, ...ALCOHOL_TERMS].filter(t => !['sake', 'stout'].includes(t)).join('|')})\\b`, 'i'
+);
+
+// Phrases that contain one of the words above but are fine
+const HALAL_PHRASES = [
+  /\b(?:(?:red|white|rice|sherry|champagne)\s+)*(?:wine|sherry|champagne)\s+vinegar\b/gi,
+  /\b(?:ginger|root)\s+beer\b/gi,
+  /\b(?:non[- ]alcoholic|alcohol[- ]free)(?:\s+(?:\w+\s+)?(?:wine|beer))?\b/gi,
+  /\b(?:turkey|beef|chicken|halal|vegan|vegetarian)\s+(?:bacon|ham|pepperoni|salami|chorizo|gelatine?)\b/gi,
+];
+
+function containsNonHalal(text, pattern) {
+  return pattern.test(HALAL_PHRASES.reduce((t, phrase) => t.replace(phrase, ' '), text));
+}
+
 function isHalalRecipe(recipe) {
-  if (!recipe || !recipe.ingredients || !Array.isArray(recipe.ingredients)) return true;
-
-  const nameLower = (recipe.name || '').toLowerCase();
-  const categoryLower = (recipe.category || '').toLowerCase();
-  if (categoryLower.includes('pork') || nameLower.includes('pork') || nameLower.includes('bacon') || nameLower.includes('ham')) {
-    return false;
-  }
-
-  const nonHalalTerms = ['pork', 'bacon', 'ham', 'lard', 'prosciutto', 'gelatin', 'pepperoni', 'salami', 'pancetta'];
-  const alcoholTerms = ['wine', 'beer', 'rum', 'brandy', 'sherry', 'sake', 'mirin', 'champagne', 'bourbon', 'whiskey', 'vodka', 'alcohol', 'liqueur'];
-
-  for (const ing of recipe.ingredients) {
-    if (!ing) continue;
-    const ingName = (typeof ing === 'string' ? ing : ing.name || '').toLowerCase().trim();
-    if (!ingName) continue;
-    if (ingName.includes('vinegar')) continue;
-
-    if (nonHalalTerms.some(term => ingName.includes(term))) return false;
-    if (alcoholTerms.some(term => ingName.includes(term))) return false;
-  }
-
-  const instructions = (recipe.instructions || '').toLowerCase();
-  const nonHalalRegex = /\b(pork|bacon|ham|lard|prosciutto|salami|pancetta)\b/i;
-  if (nonHalalRegex.test(instructions)) return false;
-
-  const words = instructions.split(/\s+/).filter(Boolean);
-  for (let i = 0; i < words.length; i++) {
-    const w = words[i].replace(/[.,\/#!$%\^&\*;:{}=\-_`~()]/g,"");
-    if (!w) continue;
-    if (alcoholTerms.includes(w)) {
-      const nextWord = i + 1 < words.length ? words[i+1].replace(/[.,\/#!$%\^&\*;:{}=\-_`~()]/g,"") : '';
-      if (nextWord === 'vinegar') continue;
-      return false;
-    }
-  }
-
-  return true;
+  if (!recipe) return true;
+  const names = [
+    recipe.name,
+    recipe.category,
+    ...(recipe.ingredients || []).map(i => (typeof i === 'string' ? i : i && i.name)),
+  ];
+  if (names.some(n => n && containsNonHalal(n, NON_HALAL_INGREDIENT))) return false;
+  return !containsNonHalal(recipe.instructions || '', NON_HALAL_INSTRUCTION);
 }
 
 // ── Global Exports ──────────────────────────────────────────────────────────
@@ -1159,3 +1115,5 @@ window.ingredientMatch = ingredientMatch;
 window.findSubstitutes = findSubstitutes;
 window.getVideoUrl = getVideoUrl;
 window.isHalalRecipe = isHalalRecipe;
+window.scoreRecipe = scoreRecipe;
+window.hasEquipment = hasEquipment;

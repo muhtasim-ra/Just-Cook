@@ -76,18 +76,16 @@
   // ── Initialize ─────────────────────────────────────────────────────────────
   async function init() {
     bindEvents();
-    await loadIngredientList();
     refreshUIState();
+    await loadIngredientList();
   }
 
-  // Load list of ingredients for autocomplete from API
+  // Suggestions work from the built-in list straight away and grow once the API
+  // answers. If the API is unreachable, the built-in list stays.
   async function loadIngredientList() {
-    try {
-      state.allIngredients = await window.RecipeAPI.getAllIngredients();
-    } catch (e) {
-      console.warn('Failed to load ingredient list, using local fallback', e);
-      state.allIngredients = getFallbackIngredients();
-    }
+    state.allIngredients = getFallbackIngredients().sort();
+    const names = await window.RecipeAPI.getAllIngredients();
+    state.allIngredients = [...new Set([...state.allIngredients, ...names])].sort();
   }
 
   function getFallbackIngredients() {
@@ -265,35 +263,29 @@
     const input = DOM.ingredientInput();
     const dropdown = DOM.autocomplete();
     const query = input.value.trim().toLowerCase();
+    highlightedIndex = -1; // The list is rebuilt, so an old highlight points elsewhere
 
     if (query.length < 1) {
       dropdown.classList.remove('active');
-      highlightedIndex = -1;
       return;
     }
 
     const matches = state.allIngredients
-      .filter(ing => {
-        const name = (typeof ing === 'string' ? ing : ing.name || ing).toLowerCase();
-        return name.includes(query) && !state.ingredients.includes(name);
-      })
+      .filter(name => name.includes(query) && !state.ingredients.includes(name))
       .slice(0, 8);
 
     if (matches.length === 0) {
       dropdown.classList.remove('active');
-      highlightedIndex = -1;
       return;
     }
 
-    dropdown.innerHTML = matches.map((ing, i) => {
-      const name = typeof ing === 'string' ? ing : ing.name || ing;
-      const displayName = capitalize(name);
-      const highlighted = query ? displayName.replace(
-        new RegExp(`(${escapeRegex(query)})`, 'gi'),
-        '<strong>$1</strong>'
-      ) : displayName;
-      return `<div class="autocomplete-item${i === highlightedIndex ? ' highlighted' : ''}" 
-                   data-value="${name.toLowerCase()}">${highlighted}</div>`;
+    dropdown.innerHTML = matches.map(name => {
+      const start = name.indexOf(query);
+      const end = start + query.length;
+      const label = capitalize(name);
+      return `<div class="autocomplete-item" data-value="${escapeHtml(name)}">${
+        escapeHtml(label.slice(0, start))}<strong>${escapeHtml(label.slice(start, end))}</strong>${
+        escapeHtml(label.slice(end))}</div>`;
     }).join('');
 
     dropdown.classList.add('active');
@@ -376,9 +368,9 @@
   function renderChips() {
     const container = DOM.ingredientsList();
     container.innerHTML = state.ingredients.map(ing => `
-      <div class="ingredient-chip" data-ingredient="${ing}">
-        <span>${capitalize(ing)}</span>
-        <button class="remove-btn" aria-label="Remove ${ing}">&times;</button>
+      <div class="ingredient-chip" data-ingredient="${escapeHtml(ing)}">
+        <span>${escapeHtml(capitalize(ing))}</span>
+        <button class="remove-btn" aria-label="Remove ${escapeHtml(ing)}">&times;</button>
       </div>
     `).join('');
 
@@ -403,48 +395,19 @@
     }
   }
 
-  function matchRecipeAgainstUserIngredients(recipe, userIngs) {
-    const recipeIngs = recipe.ingredients.map(i => i.name.toLowerCase());
-    const userIngsLower = userIngs.map(ui => ui.toLowerCase().trim());
-
-    const matched = [];
-    const missing = [];
-    const substitutes = [];
-
-    recipeIngs.forEach(ri => {
-      const hasIt = userIngsLower.some(ui => window.ingredientMatch(ui, ri));
-      if (hasIt) {
-        matched.push(ri);
-      } else {
-        const subs = window.findSubstitutes(ri);
-        const foundSub = subs.find(s => userIngsLower.some(ui => window.ingredientMatch(ui, s)));
-        if (foundSub) {
-          matched.push(ri);
-          substitutes.push({ original: ri, usedSubstitute: foundSub });
-        } else {
-          missing.push(ri);
-        }
-      }
-    });
-
-    const total = recipeIngs.length;
-    const matchedCount = matched.length;
-    const matchPercent = total > 0 ? Math.round((matchedCount / total) * 100) : 100;
-
-    return {
-      ...recipe,
-      matchedIngredients: matched,
-      missingIngredients: missing.map(m => capitalize(m)),
-      substitutableIngredients: substitutes,
-      matchPercent: matchPercent,
-    };
+  // Everything the user has: typed ingredients plus the ticked basics
+  function availableIngredients() {
+    return [...state.ingredients, ...state.basics];
   }
 
   // ── Recipe Search Orchestration ───────────────────────────────────────────
   let searchDebounceTimer = null;
+  let latestSearchId = 0;
 
   function triggerSearch() {
-    const searchIngredients = [...state.ingredients, ...state.basics];
+    // Any earlier search is now out of date, whether it is waiting or running
+    clearTimeout(searchDebounceTimer);
+    const searchId = ++latestSearchId;
 
     if (state.searchMode === 'ingredients') {
       if (state.ingredients.length < 1) {
@@ -473,7 +436,6 @@
     DOM.resultsCount().textContent = 'Searching matches...';
 
     // Debounce calls to prevent rapid parallel API fetches
-    clearTimeout(searchDebounceTimer);
     searchDebounceTimer = setTimeout(async () => {
       try {
         const filters = {
@@ -484,11 +446,12 @@
 
         let results = [];
         if (state.searchMode === 'ingredients') {
-          results = await window.RecipeAPI.findRecipes(searchIngredients, filters);
+          results = await window.RecipeAPI.findRecipes(state.ingredients, state.basics, filters);
         } else {
           const rawMatches = await window.RecipeAPI.searchRecipesByName(state.recipeQuery, filters);
-          results = rawMatches.map(r => matchRecipeAgainstUserIngredients(r, searchIngredients));
+          results = rawMatches.map(r => window.scoreRecipe(r, availableIngredients()));
         }
+        if (searchId !== latestSearchId) return;
         state.results = results;
 
         DOM.loadingContainer().classList.add('hidden');
@@ -502,9 +465,10 @@
         }
       } catch (err) {
         console.error('Recipe lookup failed:', err);
+        if (searchId !== latestSearchId) return;
         DOM.loadingContainer().classList.add('hidden');
         DOM.emptyState().classList.remove('hidden');
-        DOM.resultsCount().innerHTML = `<span style="color:var(--danger);font-family:monospace;font-size:0.8rem;display:block;white-space:pre-wrap;text-align:left;">Error: ${err.message}\nStack: ${err.stack}</span>`;
+        DOM.resultsCount().textContent = 'Something went wrong while searching. Please try again.';
       }
     }, 400);
   }
@@ -542,23 +506,20 @@
       const matchColor = recipe.matchPercent >= 80 ? 'match-high' :
                           recipe.matchPercent >= 50 ? 'match-medium' : 'match-low';
 
-      const hasVideo = recipe.youtubeUrl || true;
-      const hasSubstitutes = recipe.substitutableIngredients && recipe.substitutableIngredients.length > 0;
-      const missingCount = recipe.missingIngredients ? recipe.missingIngredients.length : 0;
-      const missingListStr = recipe.missingIngredients ? recipe.missingIngredients.map(capitalize).join(', ') : '';
+      const substituteCount = recipe.substitutableIngredients.length;
+      const missingCount = recipe.missingIngredients.length;
+      const missingListStr = recipe.missingIngredients.map(capitalize).join(', ');
       const isHalal = window.isHalalRecipe(recipe);
 
-      const placeholderImg = `https://via.placeholder.com/400x250/121212/ff6b00?text=${encodeURIComponent(recipe.name)}`;
-      const imgSrc = recipe.image || placeholderImg;
+      const imgSrc = recipe.image || placeholderImage(recipe.name);
       const videoUrl = recipe.youtubeUrl || window.getVideoUrl(recipe.name, recipe.cuisine);
 
       return `
         <div class="recipe-card" data-recipe-index="${index}">
           <div class="card-image">
-            <img src="${imgSrc}" alt="${escapeHtml(recipe.name)}" 
-                 onerror="this.src='${placeholderImg}'" loading="lazy">
+            <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(recipe.name)}" loading="lazy">
             <div class="match-badge ${matchColor}">${Math.round(recipe.matchPercent)}% Match</div>
-            ${hasVideo ? `<a href="${videoUrl}" target="_blank" rel="noopener" class="video-badge" title="Watch video tutorial" onclick="event.stopPropagation();">▶</a>` : ''}
+            <a href="${escapeHtml(videoUrl)}" target="_blank" rel="noopener" class="video-badge" title="Watch video tutorial" onclick="event.stopPropagation();">▶</a>
           </div>
           <div class="card-body">
             <h3 class="card-title">${escapeHtml(recipe.name)}</h3>
@@ -567,12 +528,12 @@
               <span class="category-tag">${escapeHtml(recipe.category || 'Mains')}</span>
             </div>
             <div class="card-stats">
-              <span>✓ ${recipe.matchedIngredients ? recipe.matchedIngredients.length : 0} matched</span>
+              <span>✓ ${recipe.matchedIngredients.length} matched</span>
               ${missingCount > 0 ? `<span class="stat-missing" title="Missing: ${escapeHtml(missingListStr)}">✗ ${missingCount} missing</span>` : ''}
             </div>
-            ${hasSubstitutes ? `
+            ${substituteCount > 0 ? `
               <div class="substitute-alert">
-                ⚠ Cookable with substitutes!
+                ⚠ ${missingCount === 0 ? 'Cookable with substitutes!' : `${substituteCount} can be substituted`}
               </div>
             ` : ''}
             ${!isHalal ? `
@@ -584,6 +545,10 @@
         </div>
       `;
     }).join('');
+
+    grid.querySelectorAll('.card-image img').forEach((img, index) => {
+      usePlaceholderOnError(img, recipes[index].name);
+    });
 
     // Click handlers for cards
     grid.querySelectorAll('.recipe-card').forEach(card => {
@@ -599,9 +564,9 @@
     const modal = DOM.modal();
 
     // Hero image
-    const placeholderImg = `https://via.placeholder.com/800x300/121212/ff6b00?text=${encodeURIComponent(recipe.name)}`;
-    DOM.modalImage().src = recipe.image || placeholderImg;
-    DOM.modalImage().onerror = function() { this.src = placeholderImg; };
+    const modalImage = DOM.modalImage();
+    usePlaceholderOnError(modalImage, recipe.name);
+    modalImage.src = recipe.image || placeholderImage(recipe.name);
 
     // Meta title & badges
     DOM.modalTitle().textContent = recipe.name;
@@ -680,45 +645,29 @@
       return;
     }
 
-    const userIngredients = state.ingredients.map(i => i.toLowerCase());
+    // Same result the card shows, so the two screens cannot disagree
+    const matched = new Set(recipe.matchedIngredients);
+    const substitutes = new Map(recipe.substitutableIngredients.map(s => [s.name, s.usable]));
 
-    container.innerHTML = recipe.ingredients.map(ing => {
-      const ingName = (ing.name || ing).toLowerCase().trim();
-      const measure = ing.measure || '';
+    container.innerHTML = recipe.ingredients.map(({ name, measure }) => {
+      const usable = substitutes.get(name);
 
-      const isAvailable = userIngredients.some(ui => window.ingredientMatch(ui, ingName));
-
-      let substituteInfo = null;
-      if (!isAvailable) {
-        const subs = window.findSubstitutes(ingName);
-        if (subs && subs.length > 0) {
-          const availableSub = subs.find(sub =>
-            userIngredients.some(ui => window.ingredientMatch(ui, sub.toLowerCase()))
-          );
-          if (availableSub) {
-            substituteInfo = availableSub;
-          }
-        }
-      }
-
-      let statusClass, statusIcon;
-      if (isAvailable) {
+      let statusClass = 'missing';
+      let statusIcon = '✗';
+      if (matched.has(name)) {
         statusClass = 'available';
         statusIcon = '✓';
-      } else if (substituteInfo) {
+      } else if (usable) {
         statusClass = 'substitutable';
         statusIcon = '⚠';
-      } else {
-        statusClass = 'missing';
-        statusIcon = '✗';
       }
 
       return `
         <div class="ingredient-item ${statusClass}">
           <span class="ingredient-status">${statusIcon}</span>
-          <span class="ingredient-name">${capitalize(ingName)}</span>
+          <span class="ingredient-name">${escapeHtml(capitalize(name))}</span>
           <span class="ingredient-measure">${escapeHtml(measure)}</span>
-          ${substituteInfo ? `<span class="substitute-note">→ (Use ${capitalize(substituteInfo)})</span>` : ''}
+          ${usable ? `<span class="substitute-note">→ (Use ${escapeHtml(capitalize(usable[0]))})</span>` : ''}
         </div>
       `;
     }).join('');
@@ -728,37 +677,20 @@
     const section = DOM.modalSubstitutesSection();
     const container = DOM.modalSubstitutes();
 
-    if (!recipe.substitutableIngredients || recipe.substitutableIngredients.length === 0) {
+    if (recipe.substitutableIngredients.length === 0) {
       section.classList.add('hidden');
       return;
     }
 
     section.classList.remove('hidden');
 
-    const userIngredients = state.ingredients.map(i => i.toLowerCase());
-
-    container.innerHTML = recipe.substitutableIngredients.map(sub => {
-      const subs = window.findSubstitutes(sub.name || sub);
-      const subName = (sub.name || sub).toLowerCase();
-      const availableSubs = subs ? subs.filter(s =>
-        userIngredients.some(ui => window.ingredientMatch(ui, s.toLowerCase()))
-      ) : [];
-
-      return `
+    container.innerHTML = recipe.substitutableIngredients.map(({ name, usable }) => `
         <div class="substitute-item">
-          <span class="sub-original">Missing <strong>${capitalize(subName)}</strong></span>
+          <span class="sub-original">Missing <strong>${escapeHtml(capitalize(name))}</strong></span>
           <span class="sub-arrow">→</span>
-          <span class="sub-options">
-            ${availableSubs.length > 0
-              ? `Use <strong>${availableSubs.map(s => capitalize(s)).join(' or ')}</strong> (in your list!)`
-              : subs && subs.length > 0
-                ? `Swap with: ${subs.slice(0, 3).map(s => capitalize(s)).join(', ')}`
-                : 'No substitutes'
-            }
-          </span>
+          <span class="sub-options">Use <strong>${usable.map(s => escapeHtml(capitalize(s))).join(' or ')}</strong> (in your list!)</span>
         </div>
-      `;
-    }).join('');
+      `).join('');
   }
 
   function renderModalEquipment(recipe) {
@@ -779,7 +711,7 @@
 
     container.innerHTML = recipe.equipment.map(eq => {
       const label = equipmentLabels[eq] || eq;
-      const userHas = state.equipment.includes(eq);
+      const userHas = eq === 'no_cook' || window.hasEquipment(eq, state.equipment);
       return `<span class="equipment-tag ${userHas ? 'equipment-available' : 'equipment-needed'}">${capitalize(label)}</span>`;
     }).join('');
   }
@@ -796,13 +728,13 @@
       .split(/\r?\n/)
       .map(s => s.trim())
       .filter(s => s.length > 0)
-      .map(s => s.replace(/^(step\s*\d+[:.]\s*)/i, '').replace(/^\d+[.)]\s*/, ''));
+      .map(s => s.replace(/^(step\s*\d+[:.]\s*)/i, '').replace(/^\d+[.)](?!\d)\s*/, ''));
 
     if (steps.length <= 1) {
       const sentences = recipe.instructions
         .split(/(?<=[.!?])\s+/)
         .map(s => s.trim())
-        .filter(s => s.length > 10);
+        .filter(s => s.length > 0);
 
       if (sentences.length > 1) {
         container.innerHTML = '<ol>' + sentences.map(s => `<li>${escapeHtml(s)}</li>`).join('') + '</ol>';
@@ -829,6 +761,7 @@
     state.mealType = 'all';
     state.equipment = ['gas_stove', 'induction', 'oven', 'microwave'];
     state.cuisine = 'Any';
+    state.sortBy = 'match';
     state.results = [];
     state.searchMode = 'ingredients';
     state.recipeQuery = '';
@@ -874,15 +807,28 @@
     return str.charAt(0).toUpperCase() + str.slice(1);
   }
 
+  // Safe in both text and quoted attributes
   function escapeHtml(str) {
-    if (!str) return '';
-    const div = document.createElement('div');
-    div.textContent = str;
-    return div.innerHTML;
+    const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+    return String(str || '').replace(/[&<>"']/g, c => entities[c]);
   }
 
-  function escapeRegex(str) {
-    return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // Drawn in the browser, so it cannot go offline like an image service can
+  function placeholderImage(name) {
+    const label = name.length > 26 ? `${name.slice(0, 25)}…` : name;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 250">
+      <rect width="400" height="250" fill="#121212"/>
+      <text x="200" y="115" font-size="48" text-anchor="middle">🍲</text>
+      <text x="200" y="165" font-size="22" font-family="sans-serif" fill="#ff6b00" text-anchor="middle">${escapeHtml(label)}</text>
+    </svg>`;
+    return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+  }
+
+  function usePlaceholderOnError(img, name) {
+    img.onerror = () => {
+      img.onerror = null; // Never loop if the placeholder fails too
+      img.src = placeholderImage(name);
+    };
   }
 
   // ── Run init ──────────────────────────────────────────────────────────────

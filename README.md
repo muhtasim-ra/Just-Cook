@@ -54,5 +54,16 @@ recipe-finder/
 ├── styles.css     # CSS Variables, Animations, and Layout sheets
 ├── recipes.js     # API requests, Local Bangladeshi DB, Halal classification, and Fuzzy search algorithms
 ├── app.js         # Core UI state handlers and DOM bindings
+├── tests/         # Automated checks for matching, halal labels, filters and search
 └── README.md      # Repository documentation
+```
+
+---
+
+##  Running the Tests
+
+With [Node.js](https://nodejs.org) 22 or newer installed, run this in the project directory:
+
+```bash
+node --test
 ```
